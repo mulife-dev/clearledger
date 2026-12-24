@@ -1,0 +1,58 @@
+{
+  "key": "receiptBatch.commitAllocation",
+  "name": "收货整批分款过账",
+  "description": "校验到货分款守恒（不含少发 shortage）及防重复入库，将正品入 onHandGood、残次入 defectiveQty 并记录成本台账与仓序。",
+  "language": "go",
+  "sourceFiles": [
+    "receipt-allocate/main.go",
+    "receipt-allocate/validation.go"
+  ],
+  "entrypoint": {
+    "file": "receipt-allocate/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（allocate 或 close-batch）",
+      "example": "allocate"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "收货批次记录",
+      "example": {
+        "id": "2201",
+        "batchNo": "RB-20261224-0001",
+        "purchaseOrderId": "2001",
+        "storeId": "101",
+        "warehouseId": "201",
+        "actualArrivedQty": 10,
+        "bizDate": "2026-12-24",
+        "status": "open"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "分款回写、库存余额更新、流水、成本台账与仓序变更计划",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "分款汇总结果",
+      "example": {
+        "arrivedQty": 10,
+        "allocatedSum": 10
+      }
+    }
+  ]
+}

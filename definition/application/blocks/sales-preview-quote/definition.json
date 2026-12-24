@@ -1,0 +1,57 @@
+{
+  "key": "salesOrder.previewQuote",
+  "name": "销售开单预检试算（只读）",
+  "description": "按客户批零身份严格隔离带价（零售屏蔽批发价与进价），试算整单优惠分摊与库存缺口，不落账不占库存。",
+  "language": "go",
+  "sourceFiles": [
+    "sales-preview-quote/main.go",
+    "sales-preview-quote/validation.go"
+  ],
+  "entrypoint": {
+    "file": "sales-preview-quote/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（preview-quote）",
+      "example": "preview-quote"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "销售单记录",
+      "example": {
+        "id": "3001",
+        "storeId": "101",
+        "warehouseId": "201",
+        "customerId": "302",
+        "headerDiscountCents": 1000
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "空变更列表（只读试算）",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "批零隔离报价、分摊净额与库存缺口明细",
+      "example": {
+        "customerClass": "retail",
+        "grossCents": 20000,
+        "discountCents": 1000,
+        "netCents": 19000
+      }
+    }
+  ]
+}

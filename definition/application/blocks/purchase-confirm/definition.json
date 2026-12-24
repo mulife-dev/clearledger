@@ -1,0 +1,57 @@
+{
+  "key": "purchaseOrder.confirmOrder",
+  "name": "采购单确认入在途",
+  "description": "校验账期锁账，将精确 SKU 行计入采购在途并按已确认进价累加供应商应付余额。",
+  "language": "go",
+  "sourceFiles": [
+    "purchase-confirm/main.go",
+    "purchase-confirm/validation.go"
+  ],
+  "entrypoint": {
+    "file": "purchase-confirm/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（confirm）",
+      "example": "confirm"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "采购单记录",
+      "example": {
+        "id": "2001",
+        "poNo": "PO-20261224-0001",
+        "storeId": "101",
+        "warehouseId": "201",
+        "supplierId": "301",
+        "bizDate": "2026-12-24",
+        "status": "draft"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "在途库存、流水与供应商应付变更计划",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "采购确认摘要",
+      "example": {
+        "lineCount": 1,
+        "confirmedAmountCents": 8000
+      }
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "key": "shipment.dispatch",
+  "name": "出库发货扣减与打印快照",
+  "description": "校验账期锁账与未超发，支持拆包与多单合包原子扣减库存实存与占用，更新销售单履约态并生成不可变打印快照。",
+  "language": "go",
+  "sourceFiles": [
+    "shipment-dispatch/main.go",
+    "shipment-dispatch/validation.go"
+  ],
+  "entrypoint": {
+    "file": "shipment-dispatch/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（dispatch）",
+      "example": "dispatch"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "包裹出库单记录",
+      "example": {
+        "id": "4001",
+        "shipmentNo": "SHP-20261224-0001",
+        "storeId": "101",
+        "warehouseId": "201",
+        "bizDate": "2026-12-24",
+        "status": "picking"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "库存实存/占用扣减、销售行/单状态更新、流水、仓序与打印快照变更计划",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "发货汇总与打印快照号",
+      "example": {
+        "shipmentNo": "SHP-20261224-0001",
+        "snapshotNo": "PRT-SHP-20261224-0001",
+        "dispatchedQty": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,377 @@
+{
+  "id": 0,
+  "name": "priceBook",
+  "showName": "批零多级价目表",
+  "icon": "",
+  "pkgPath": "/clearLedger",
+  "description": "金额统一以分（int64）存储，界面按 scale=100 展示元。",
+  "fields": [
+    {
+      "name": "id",
+      "showName": "主键",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "id",
+        "primaryKey": true,
+        "valueDeclare": "snowflake",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "priceKey",
+      "showName": "价目键",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "priceKey",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=64",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "storeId",
+      "showName": "门店覆盖",
+      "description": "引用同安装实例内目标",
+      "type": {
+        "name": "store",
+        "pkgPath": "/clearLedger",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "storeId",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "skuId",
+      "showName": "SKU",
+      "description": "引用同安装实例内目标",
+      "type": {
+        "name": "skuItem",
+        "pkgPath": "/clearLedger",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "skuId",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "priceTier",
+      "showName": "价格等级",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "priceTier",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=tag:retail:vip:wholesale_single:wholesale_pack",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "amountCents",
+      "showName": "价格(分)",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "amountCents",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "min=0",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "minPackQty",
+      "showName": "打包起批件数",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "minPackQty",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "min=0",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "status",
+      "showName": "状态",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "status",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=active:inactive",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "createdAt",
+      "showName": "创建时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "createdAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "createdBy",
+      "showName": "创建人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "createdBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "updatedAt",
+      "showName": "更新时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "updatedAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "updatedBy",
+      "showName": "更新人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "updatedBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "version",
+      "showName": "数据版本",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "version",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    }
+  ],
+  "uniqueConstraints": [
+    {
+      "name": "uq_cl_price_key",
+      "fields": [
+        "priceKey"
+      ]
+    }
+  ],
+  "indexes": [],
+  "blockInfo": [
+    {
+      "key": "operationlog",
+      "id": "09138b378904438fb8f97831fdfae761",
+      "name": "操作日志",
+      "stageInfo": {
+        "functions": {
+          "*": {
+            "name": "操作日志",
+            "eventID": "/operation/logs",
+            "checkType": "postCheck",
+            "input": {
+              "entity": "$referenceEntity",
+              "value": "$referenceValue"
+            },
+            "output": {}
+          }
+        }
+      }
+    }
+  ],
+  "serviceExpose": {
+    "enabled": true,
+    "capabilities": [
+      {
+        "key": "query",
+        "enabled": true
+      },
+      {
+        "key": "get",
+        "enabled": true
+      },
+      {
+        "key": "create",
+        "enabled": true
+      },
+      {
+        "key": "update",
+        "enabled": true
+      },
+      {
+        "key": "delete",
+        "enabled": false
+      }
+    ]
+  },
+  "version": "0.1.0-dev.1",
+  "createTime": 0,
+  "updateTime": 0,
+  "writeRules": {
+    "apiVersion": "magic.entity-write-rules/v1",
+    "appendOnly": false,
+    "versionField": "version",
+    "immutable": [
+      "priceKey"
+    ],
+    "audit": {
+      "createdAtField": "createdAt",
+      "createdByField": "createdBy",
+      "updatedAtField": "updatedAt",
+      "updatedByField": "updatedBy"
+    }
+  }
+}

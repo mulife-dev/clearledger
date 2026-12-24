@@ -1,0 +1,56 @@
+{
+  "key": "openingStockBatch.commit",
+  "name": "期初库存建账过账",
+  "description": "校验账期锁账并原子更新库存余额、加权成本与不可变期初流水，不产生采购额与供应商应付。",
+  "language": "go",
+  "sourceFiles": [
+    "opening-commit/main.go",
+    "opening-commit/validation.go"
+  ],
+  "entrypoint": {
+    "file": "opening-commit/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（commit）",
+      "example": "commit"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "期初建账批次记录",
+      "example": {
+        "id": "1001",
+        "batchNo": "OB-20261224-0001",
+        "storeId": "101",
+        "warehouseId": "201",
+        "bizDate": "2026-12-24",
+        "status": "draft"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "库存余额更新、期初流水追加与仓库序号递增变更计划",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "建账过账摘要",
+      "example": {
+        "lineCount": 1,
+        "totalQty": 10
+      }
+    }
+  ]
+}

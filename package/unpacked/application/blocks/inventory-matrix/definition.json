@@ -1,0 +1,53 @@
+{
+  "key": "inventoryBalance.inspectMatrix",
+  "name": "同款色码 11 维库存矩阵（只读）",
+  "description": "按款式（SPU）与仓库汇总全色码 11 维库存余额矩阵，输出紧凑 JSON（<= 16 KiB），不做任何写入。",
+  "language": "go",
+  "sourceFiles": [
+    "inventory-matrix/main.go",
+    "inventory-matrix/validation.go"
+  ],
+  "entrypoint": {
+    "file": "inventory-matrix/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（inspect-matrix）",
+      "example": "inspect-matrix"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "库存余额记录",
+      "example": {
+        "id": "7001",
+        "warehouseId": "201",
+        "skuId": "401"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "空变更列表",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "色码 11 维库存矩阵",
+      "example": {
+        "styleCode": "SPU-20261224-0001",
+        "rows": []
+      }
+    }
+  ]
+}

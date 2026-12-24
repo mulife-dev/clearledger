@@ -1,0 +1,118 @@
+package block
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+func extractRefID(raw any) string {
+	switch v := raw.(type) {
+	case nil:
+		return ""
+	case map[string]any:
+		return extractRefID(v["id"])
+	case string:
+		t := strings.TrimSpace(v)
+		if t == "" || t == "<nil>" {
+			return ""
+		}
+		return t
+	default:
+		t := strings.TrimSpace(fmt.Sprint(v))
+		if t == "" || t == "<nil>" {
+			return ""
+		}
+		return t
+	}
+}
+
+func toStringVal(raw any) string {
+	if raw == nil {
+		return ""
+	}
+	t := strings.TrimSpace(fmt.Sprint(raw))
+	if t == "<nil>" {
+		return ""
+	}
+	return t
+}
+
+func toBoolVal(raw any) bool {
+	if b, ok := raw.(bool); ok {
+		return b
+	}
+	return strings.EqualFold(toStringVal(raw), "true")
+}
+
+func toInt64Val(raw any) (int64, error) {
+	switch v := raw.(type) {
+	case nil:
+		return 0, nil
+	case int:
+		return int64(v), nil
+	case int32:
+		return int64(v), nil
+	case int64:
+		return v, nil
+	case float64:
+		return int64(v), nil
+	case string:
+		t := strings.TrimSpace(v)
+		if t == "" {
+			return 0, nil
+		}
+		return strconv.ParseInt(t, 10, 64)
+	default:
+		return strconv.ParseInt(strings.TrimSpace(fmt.Sprint(v)), 10, 64)
+	}
+}
+
+func isWholesaleTier(tier string) bool {
+	return tier == "wholesale_single" || tier == "wholesale_pack"
+}
+
+func compareIDLess(a, b string) bool {
+	an, aerr := strconv.ParseInt(a, 10, 64)
+	bn, berr := strconv.ParseInt(b, 10, 64)
+	if aerr == nil && berr == nil {
+		return an < bn
+	}
+	return a < b
+}
+
+func allocateHeaderDiscount(subtotals []int64, ids []string, discount int64) ([]int64, error) {
+	if discount < 0 {
+		return nil, fmt.Errorf("ERR_INVALID_INPUT: 整单优惠不能为负数")
+	}
+	var sum int64
+	for _, s := range subtotals {
+		if s < 0 {
+			return nil, fmt.Errorf("ERR_INVALID_INPUT: 明细小计不能为负数")
+		}
+		sum += s
+	}
+	out := make([]int64, len(subtotals))
+	if sum == 0 {
+		if discount != 0 {
+			return nil, fmt.Errorf("ERR_INVALID_INPUT: 零金额订单（如全赠品）不允许设置非零整单优惠")
+		}
+		return out, nil
+	}
+	if discount > sum {
+		return nil, fmt.Errorf("ERR_INVALID_INPUT: 整单优惠 %d 超过明细合计 %d", discount, sum)
+	}
+	var allocated int64
+	bestIdx := 0
+	for i, s := range subtotals {
+		d := (discount * s) / sum
+		out[i] = d
+		allocated += d
+		if s > subtotals[bestIdx] || (s == subtotals[bestIdx] && compareIDLess(ids[i], ids[bestIdx])) {
+			bestIdx = i
+		}
+	}
+	remainder := discount - allocated
+	out[bestIdx] += remainder
+	return out, nil
+}

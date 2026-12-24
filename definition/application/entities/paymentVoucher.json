@@ -1,0 +1,799 @@
+{
+  "id": 0,
+  "name": "paymentVoucher",
+  "showName": "人工收付款凭证",
+  "icon": "",
+  "pkgPath": "/clearLedger",
+  "description": "货款严格独立（绝不触碰库存）；红冲走反向冲销行严禁删除。",
+  "fields": [
+    {
+      "name": "id",
+      "showName": "主键",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "id",
+        "primaryKey": true,
+        "valueDeclare": "snowflake",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "voucherNo",
+      "showName": "凭证号",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "voucherNo",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=64",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "storeId",
+      "showName": "门店",
+      "description": "引用同安装实例内目标",
+      "type": {
+        "name": "store",
+        "pkgPath": "/clearLedger",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "storeId",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "partyId",
+      "showName": "往来方",
+      "description": "引用同安装实例内目标",
+      "type": {
+        "name": "party",
+        "pkgPath": "/clearLedger",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "partyId",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "direction",
+      "showName": "收付方向",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "direction",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=in_receipt:out_payment:refund_out:refund_in",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "channel",
+      "showName": "支付渠道",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "channel",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=wechat:alipay:bank:cash:balance_offset",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "amountCents",
+      "showName": "凭证金额(分)",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "amountCents",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "min=0",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "unallocatedCents",
+      "showName": "未分配额(分)",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "unallocatedCents",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "bizDate",
+      "showName": "业务日期",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "bizDate",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=10",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "evidenceUri",
+      "showName": "人工凭证图 URI",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "evidenceUri",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=512",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "externalPayRef",
+      "showName": "外部支付流水号(预留 PAY-04)",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "externalPayRef",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=128",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "status",
+      "showName": "状态",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "status",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=draft:confirmed:reversed",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "confirmedAt",
+      "showName": "确认时间",
+      "description": "",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "confirmedAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "confirmedBy",
+      "showName": "确认人",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "confirmedBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "reversedAt",
+      "showName": "红冲时间",
+      "description": "",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "reversedAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "reversedBy",
+      "showName": "红冲人",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "reversedBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "createdAt",
+      "showName": "创建时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "createdAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "createdBy",
+      "showName": "创建人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "createdBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "updatedAt",
+      "showName": "更新时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "updatedAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "updatedBy",
+      "showName": "更新人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "updatedBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "version",
+      "showName": "数据版本",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "version",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    }
+  ],
+  "uniqueConstraints": [
+    {
+      "name": "uq_cl_pay_no",
+      "fields": [
+        "voucherNo"
+      ]
+    }
+  ],
+  "indexes": [],
+  "blockInfo": [
+    {
+      "key": "codeGenerator",
+      "id": "9262d7ba533f4678925ddbc9a063e33a",
+      "name": "凭证号生成",
+      "stageInfo": {
+        "startup": {
+          "name": "注册凭证号生成",
+          "eventID": "/generator/register/",
+          "checkType": "preCheck",
+          "input": {
+            "namespace": "*",
+            "owner": "clearLedger.paymentVoucher.voucherNo",
+            "name": "凭证号生成",
+            "pattern": "PAY-{YYYYMMDD}-{fixed(4):1000}",
+            "initValue": ""
+          },
+          "output": {
+            "errorCode": 0,
+            "reason": ""
+          }
+        },
+        "teardown": {
+          "name": "注销凭证号生成",
+          "eventID": "/generator/unregister/",
+          "checkType": "preCheck",
+          "input": {
+            "namespace": "*",
+            "owner": "clearLedger.paymentVoucher.voucherNo"
+          },
+          "output": {
+            "errorCode": 0,
+            "reason": ""
+          }
+        },
+        "functions": {
+          "insert": {
+            "name": "生成凭证号生成",
+            "eventID": "/generator/refresh/code/",
+            "checkType": "preCheck",
+            "bindField": "voucherNo",
+            "input": {
+              "namespace": "$referenceExtData.namespace",
+              "owner": "clearLedger.paymentVoucher.voucherNo",
+              "bindField": "voucherNo"
+            },
+            "output": {
+              "errorCode": 0,
+              "reason": "",
+              "voucherNo": ""
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "operationlog",
+      "id": "09138b378904438fb8f97831fdfae761",
+      "name": "操作日志",
+      "stageInfo": {
+        "functions": {
+          "*": {
+            "name": "操作日志",
+            "eventID": "/operation/logs",
+            "checkType": "postCheck",
+            "input": {
+              "entity": "$referenceEntity",
+              "value": "$referenceValue"
+            },
+            "output": {}
+          }
+        }
+      }
+    }
+  ],
+  "serviceExpose": {
+    "enabled": true,
+    "capabilities": [
+      {
+        "key": "query",
+        "enabled": true
+      },
+      {
+        "key": "get",
+        "enabled": true
+      },
+      {
+        "key": "create",
+        "enabled": true
+      },
+      {
+        "key": "update",
+        "enabled": false
+      },
+      {
+        "key": "delete",
+        "enabled": false
+      }
+    ]
+  },
+  "version": "0.1.0-dev.1",
+  "createTime": 0,
+  "updateTime": 0,
+  "writeRules": {
+    "apiVersion": "magic.entity-write-rules/v1",
+    "appendOnly": false,
+    "versionField": "version",
+    "immutable": [
+      "voucherNo"
+    ],
+    "calendarDates": [
+      "bizDate"
+    ],
+    "audit": {
+      "createdAtField": "createdAt",
+      "createdByField": "createdBy",
+      "updatedAtField": "updatedAt",
+      "updatedByField": "updatedBy"
+    },
+    "state": {
+      "field": "status",
+      "initial": "draft",
+      "transitions": [
+        {
+          "from": "draft",
+          "to": "confirmed"
+        },
+        {
+          "from": "confirmed",
+          "to": "reversed"
+        }
+      ]
+    },
+    "actions": [
+      {
+        "key": "confirm",
+        "from": "draft",
+        "to": "confirmed",
+        "timeField": "confirmedAt",
+        "subjectField": "confirmedBy",
+        "showName": "确认核销",
+        "description": "确认人工收付款并核销往来单据（不动库存）",
+        "tone": "primary",
+        "priority": 95,
+        "scriptEffect": {
+          "apiVersion": "magic.script-action-effect/v1",
+          "scriptKey": "paymentVoucher.settleOrReverse",
+          "allowedReadEntities": [
+            "/clearLedger/accountingPeriod",
+            "/clearLedger/arApSettlement",
+            "/clearLedger/party",
+            "/clearLedger/salesOrder",
+            "/clearLedger/purchaseOrder",
+            "/clearLedger/afterSalesOrder"
+          ],
+          "writeTargets": [
+            {
+              "entity": "/clearLedger/arApSettlement",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "applied"
+              ]
+            },
+            {
+              "entity": "/clearLedger/salesOrder",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "settledCents"
+              ]
+            },
+            {
+              "entity": "/clearLedger/purchaseOrder",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "settledCents"
+              ]
+            },
+            {
+              "entity": "/clearLedger/afterSalesOrder",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "refundPaidCents",
+                "financeStatus"
+              ]
+            },
+            {
+              "entity": "/clearLedger/party",
+              "operations": [
+                "adjust"
+              ],
+              "fields": [
+                "arBalanceCents",
+                "apBalanceCents"
+              ]
+            },
+            {
+              "entity": "/clearLedger/paymentVoucher",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "unallocatedCents"
+              ]
+            }
+          ],
+          "timeoutMs": 1000
+        }
+      },
+      {
+        "key": "reverse",
+        "from": "confirmed",
+        "to": "reversed",
+        "timeField": "reversedAt",
+        "subjectField": "reversedBy",
+        "showName": "红字冲销",
+        "description": "生成反向负数冲销行并恢复原单未结余额（严禁删除）",
+        "tone": "danger",
+        "priority": 20,
+        "confirm": {
+          "required": true,
+          "title": "确认红字冲销",
+          "message": "将追加反向负数核销行并恢复原单未结余额，不会删除历史记录。"
+        },
+        "scriptEffect": {
+          "apiVersion": "magic.script-action-effect/v1",
+          "scriptKey": "paymentVoucher.settleOrReverse",
+          "allowedReadEntities": [
+            "/clearLedger/accountingPeriod",
+            "/clearLedger/arApSettlement",
+            "/clearLedger/party",
+            "/clearLedger/salesOrder",
+            "/clearLedger/purchaseOrder",
+            "/clearLedger/afterSalesOrder"
+          ],
+          "writeTargets": [
+            {
+              "entity": "/clearLedger/arApSettlement",
+              "operations": [
+                "insert"
+              ],
+              "fields": [
+                "settlementNo",
+                "voucherId",
+                "targetType",
+                "salesOrderId",
+                "purchaseOrderId",
+                "afterSalesOrderId",
+                "settledCents",
+                "isInternalOffset",
+                "isReversal",
+                "applied",
+                "bizDate",
+                "version"
+              ]
+            },
+            {
+              "entity": "/clearLedger/salesOrder",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "settledCents"
+              ]
+            },
+            {
+              "entity": "/clearLedger/purchaseOrder",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "settledCents"
+              ]
+            },
+            {
+              "entity": "/clearLedger/afterSalesOrder",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "refundPaidCents",
+                "financeStatus"
+              ]
+            },
+            {
+              "entity": "/clearLedger/party",
+              "operations": [
+                "adjust"
+              ],
+              "fields": [
+                "arBalanceCents",
+                "apBalanceCents"
+              ]
+            }
+          ],
+          "timeoutMs": 1000
+        }
+      }
+    ]
+  }
+}

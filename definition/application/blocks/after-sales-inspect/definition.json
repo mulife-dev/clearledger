@@ -1,0 +1,57 @@
+{
+  "key": "afterSalesOrder.inspectGoods",
+  "name": "售后验货回库与换货抵扣",
+  "description": "货款分离：退货验货防超退及防超分摊净额退款，完好回正品仓、残次入残次库；同价换货内部抵扣零现金虚增；仅退款折让零库存变更。",
+  "language": "go",
+  "sourceFiles": [
+    "after-sales-inspect/main.go",
+    "after-sales-inspect/validation.go"
+  ],
+  "entrypoint": {
+    "file": "after-sales-inspect/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（inspect-goods）",
+      "example": "inspect-goods"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "售后单记录",
+      "example": {
+        "id": "5001",
+        "asNo": "AS-20261224-0001",
+        "storeId": "101",
+        "warehouseId": "201",
+        "afterSalesType": "return_goods",
+        "bizDate": "2026-12-24",
+        "goodsStatus": "awaiting_return"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "退货回库/残次隔离、换出占货、原销售行已退数与仓序变更计划",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "验货抵扣与应退摘要",
+      "example": {
+        "internalOffsetCents": 0,
+        "refundDueCents": 19000
+      }
+    }
+  ]
+}

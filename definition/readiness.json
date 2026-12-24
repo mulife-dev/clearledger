@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "clearledger.definition-readiness/v1",
+  "version": "0.1.0-dev.1",
+  "modelRevision": 1,
+  "businessReady": false,
+  "liveReady": false,
+  "entityCount": 31,
+  "fieldCount": 483,
+  "pageCount": 29,
+  "dataSourceCount": 42,
+  "entityActionCount": 31,
+  "appActionCount": 1,
+  "functionBlockCount": 11,
+  "sourceReady": true,
+  "liveValidation": "not-run",
+  "limitations": [
+    "offline validation and Go block simulation are not database or Live magicPlatform acceptance",
+    "strict P-01..P-15 JSON contract used; MP-02..MP-08 JSON fields deferred until verified from magicBase/magicRunner source",
+    "single model app Phase 1 baseline; field-level cost isolation requires dual-app split or BFF"
+  ]
+}

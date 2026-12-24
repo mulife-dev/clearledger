@@ -1,0 +1,593 @@
+{
+  "id": 0,
+  "name": "party",
+  "showName": "往来方档案",
+  "icon": "",
+  "pkgPath": "/clearLedger",
+  "description": "统一客户/供应商主体（支持双身份，购销 AR/AP 账本严格隔离），手机号默认脱敏。",
+  "fields": [
+    {
+      "name": "id",
+      "showName": "主键",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "id",
+        "primaryKey": true,
+        "valueDeclare": "snowflake",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "partyCode",
+      "showName": "往来编码",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "partyCode",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=64",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "partyType",
+      "showName": "身份类型",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "partyType",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=customer:supplier:both",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "name",
+      "showName": "名称",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "name",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=128",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "nickname",
+      "showName": "昵称/简称",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "nickname",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "max=64",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "phone",
+      "showName": "手机号",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "phone",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "max=32",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "phoneTail",
+      "showName": "手机尾号",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "phoneTail",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "max=8",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "priceTier",
+      "showName": "默认价级",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "priceTier",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=retail:vip:wholesale_single:wholesale_pack",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "settlementMode",
+      "showName": "结算模式",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "settlementMode",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=cash:monthly",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "arBalanceCents",
+      "showName": "应收余额(分)",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "arBalanceCents",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "apBalanceCents",
+      "showName": "应付余额(分)",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "apBalanceCents",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "status",
+      "showName": "状态",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "status",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=active:disabled",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "createdAt",
+      "showName": "创建时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "createdAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "createdBy",
+      "showName": "创建人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "createdBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "updatedAt",
+      "showName": "更新时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "updatedAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "updatedBy",
+      "showName": "更新人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "updatedBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "version",
+      "showName": "数据版本",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "version",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    }
+  ],
+  "uniqueConstraints": [
+    {
+      "name": "uq_cl_party_code",
+      "fields": [
+        "partyCode"
+      ]
+    }
+  ],
+  "indexes": [],
+  "blockInfo": [
+    {
+      "key": "codeGenerator",
+      "id": "9262d7ba533f4678925ddbc9a063e33a",
+      "name": "往来编码生成",
+      "stageInfo": {
+        "startup": {
+          "name": "注册往来编码生成",
+          "eventID": "/generator/register/",
+          "checkType": "preCheck",
+          "input": {
+            "namespace": "*",
+            "owner": "clearLedger.party.partyCode",
+            "name": "往来编码生成",
+            "pattern": "PTY-{fixed(5):10000}",
+            "initValue": ""
+          },
+          "output": {
+            "errorCode": 0,
+            "reason": ""
+          }
+        },
+        "teardown": {
+          "name": "注销往来编码生成",
+          "eventID": "/generator/unregister/",
+          "checkType": "preCheck",
+          "input": {
+            "namespace": "*",
+            "owner": "clearLedger.party.partyCode"
+          },
+          "output": {
+            "errorCode": 0,
+            "reason": ""
+          }
+        },
+        "functions": {
+          "insert": {
+            "name": "生成往来编码生成",
+            "eventID": "/generator/refresh/code/",
+            "checkType": "preCheck",
+            "bindField": "partyCode",
+            "input": {
+              "namespace": "$referenceExtData.namespace",
+              "owner": "clearLedger.party.partyCode",
+              "bindField": "partyCode"
+            },
+            "output": {
+              "errorCode": 0,
+              "reason": "",
+              "partyCode": ""
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "masking",
+      "id": "322ee39f8a7c4f90bd3e8f6e243d2821",
+      "name": "手机号脱敏",
+      "stageInfo": {
+        "functions": {
+          "query": {
+            "name": "详情手机号脱敏",
+            "eventID": "/value/mask/",
+            "checkType": "postCheck",
+            "bindField": "phone",
+            "input": {
+              "maskValue": "***已脱敏***"
+            },
+            "output": {
+              "phone": ""
+            }
+          },
+          "filter": {
+            "name": "列表手机号脱敏",
+            "eventID": "/value/mask/",
+            "checkType": "postCheck",
+            "bindField": "phone",
+            "input": {
+              "maskValue": "***已脱敏***"
+            },
+            "output": {
+              "phone": ""
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "operationlog",
+      "id": "09138b378904438fb8f97831fdfae761",
+      "name": "操作日志",
+      "stageInfo": {
+        "functions": {
+          "*": {
+            "name": "操作日志",
+            "eventID": "/operation/logs",
+            "checkType": "postCheck",
+            "input": {
+              "entity": "$referenceEntity",
+              "value": "$referenceValue"
+            },
+            "output": {}
+          }
+        }
+      }
+    }
+  ],
+  "serviceExpose": {
+    "enabled": true,
+    "capabilities": [
+      {
+        "key": "query",
+        "enabled": true
+      },
+      {
+        "key": "get",
+        "enabled": true
+      },
+      {
+        "key": "create",
+        "enabled": true
+      },
+      {
+        "key": "update",
+        "enabled": true
+      },
+      {
+        "key": "delete",
+        "enabled": false
+      }
+    ]
+  },
+  "version": "0.1.0-dev.1",
+  "createTime": 0,
+  "updateTime": 0,
+  "writeRules": {
+    "apiVersion": "magic.entity-write-rules/v1",
+    "appendOnly": false,
+    "versionField": "version",
+    "immutable": [
+      "partyCode"
+    ],
+    "nonBlank": [
+      "name"
+    ],
+    "audit": {
+      "createdAtField": "createdAt",
+      "createdByField": "createdBy",
+      "updatedAtField": "updatedAt",
+      "updatedByField": "updatedBy"
+    },
+    "state": {
+      "field": "status",
+      "initial": "active",
+      "transitions": [
+        {
+          "from": "active",
+          "to": "disabled"
+        },
+        {
+          "from": "disabled",
+          "to": "active"
+        }
+      ]
+    },
+    "actions": [
+      {
+        "key": "disable",
+        "from": "active",
+        "to": "disabled",
+        "showName": "停用往来方",
+        "description": "停用后不可新开单",
+        "tone": "danger",
+        "priority": 30
+      },
+      {
+        "key": "enable",
+        "from": "disabled",
+        "to": "active",
+        "showName": "重新启用",
+        "description": "恢复往来方交易资格",
+        "tone": "primary",
+        "priority": 80
+      }
+    ]
+  }
+}

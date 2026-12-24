@@ -1,0 +1,2614 @@
+#!/usr/bin/env python3
+"""Deterministic generator for ClearLedger Phase 1 magicPlatform model package.
+
+Strictly uses verified P-01..P-15 magicPlatform JSON contracts (no guessed keys).
+Uses Python 3 standard library only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import struct
+import uuid
+import zipfile
+import zlib
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+DEF_DIR = ROOT / "definition"
+APP_DIR = DEF_DIR / "application"
+ENT_DIR = APP_DIR / "entities"
+BLK_DIR = APP_DIR / "blocks"
+PAGE_DIR = APP_DIR / "pages"
+ASSET_DIR = DEF_DIR / "assets"
+PKG_DIR = ROOT / "package"
+UNPACKED_DIR = PKG_DIR / "unpacked"
+
+APP_KEY = "clearledger"
+APP_SHOW_NAME = "清账 ClearLedger"
+PKG_PREFIX = "clearLedger"
+PKG_PATH = "/clearLedger"
+APP_UUID = uuid.uuid5(uuid.NAMESPACE_URL, f"urn:magic:application:{APP_KEY}").hex
+BUSINESS_VERSION = "0.1.0-dev.1"
+MODEL_REVISION = 1
+BUILTIN_CONTRACT_DIGEST = "sha256:b53d05b2fb0a50b6199273f81a3e736b74b244ddd670d4d2d26abb39a0060367"
+
+# Exact built-in block IDs verified from magicPlatform reference model apps.
+BLOCK_IDS = {
+    "codeGenerator": "9262d7ba533f4678925ddbc9a063e33a",
+    "operationlog": "09138b378904438fb8f97831fdfae761",
+    "todo": "4f3db571b93d4d7c9fcf13f2a5f32b17",
+    "totalizator": "43efe293712b4da38c4d85d1363b717e",
+    "masking": "322ee39f8a7c4f90bd3e8f6e243d2821",
+}
+
+BLOCK_DEFS = [
+    ("openingStockBatch.commit", "opening-commit/definition.json"),
+    ("purchaseOrder.confirmOrder", "purchase-confirm/definition.json"),
+    ("purchaseLine.patchUnitPrice", "purchase-price-patch/definition.json"),
+    ("receiptBatch.commitAllocation", "receipt-allocate/definition.json"),
+    ("salesOrder.previewQuote", "sales-preview-quote/definition.json"),
+    ("salesOrder.reserveOrRelease", "sales-reserve-release/definition.json"),
+    ("shipment.dispatch", "shipment-dispatch/definition.json"),
+    ("afterSalesOrder.inspectGoods", "after-sales-inspect/definition.json"),
+    ("paymentVoucher.settleOrReverse", "payment-settle-reverse/definition.json"),
+    ("inventoryBalance.inspectMatrix", "inventory-matrix/definition.json"),
+    ("clearLedger.auditLedgerHealth", "ledger-health-audit/definition.json"),
+]
+
+
+def sha256_bytes(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def compact_json(obj: Any) -> bytes:
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def pretty_json(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
+
+
+def entity_action_role_key(entity_path: str, action: str) -> str:
+    raw = f"/apps/entity-actions{entity_path}/{action}".encode("utf-8")
+    return "entity-action-" + hashlib.sha256(raw).hexdigest()
+
+
+def app_action_role_key(action: str) -> str:
+    raw = f"/apps/app-actions/{action}".encode("utf-8")
+    return "app-action-" + hashlib.sha256(raw).hexdigest()
+
+
+def field_def(
+    name: str,
+    show_name: str,
+    type_name: str,
+    *,
+    is_ptr: bool = False,
+    constraint: str = "",
+    description: str = "",
+    primary_key: bool = False,
+    value_declare: str = "",
+    lite: bool = True,
+    ref_pkg: str = "",
+) -> dict[str, Any]:
+    views = ["detail", "lite"] if lite else ["detail"]
+    return {
+        "name": name,
+        "showName": show_name,
+        "description": description,
+        "type": {
+            "name": type_name,
+            "pkgPath": ref_pkg,
+            "description": "",
+            "isPtr": is_ptr,
+            "elemType": None,
+        },
+        "spec": {
+            "fieldName": name,
+            "primaryKey": primary_key,
+            "valueDeclare": value_declare,
+            "viewDeclare": views,
+            "constraint": constraint,
+            "defaultValue": None,
+        },
+    }
+
+
+def id_field() -> dict[str, Any]:
+    return field_def("id", "主键", "int64", primary_key=True, value_declare="snowflake")
+
+
+def ref_field(name: str, show_name: str, target: str, *, required: bool = False, description: str = "引用同安装实例内目标", lite: bool = True) -> dict[str, Any]:
+    return field_def(
+        name,
+        show_name,
+        target,
+        is_ptr=True,
+        constraint="req" if required else "",
+        description=description,
+        lite=lite,
+        ref_pkg=PKG_PATH,
+    )
+
+
+def version_field() -> dict[str, Any]:
+    return field_def("version", "数据版本", "int64", constraint="req")
+
+
+def audit_fields(*, include_update: bool = True) -> list[dict[str, Any]]:
+    desc = "系统自动维护的审计字段，不可由客户端直接提交"
+    out = [
+        field_def("createdAt", "创建时间", "datetime", is_ptr=True, description=desc, lite=False),
+        field_def("createdBy", "创建人", "string", is_ptr=True, constraint="max=256", description=desc, lite=False),
+    ]
+    if include_update:
+        out.extend([
+            field_def("updatedAt", "更新时间", "datetime", is_ptr=True, description=desc, lite=False),
+            field_def("updatedBy", "更新人", "string", is_ptr=True, constraint="max=256", description=desc, lite=False),
+        ])
+    return out
+
+
+def action_audit_fields(pairs: list[tuple[str, str, str, str]]) -> list[dict[str, Any]]:
+    out = []
+    for tf, tl, sf, sl in pairs:
+        out.append(field_def(tf, tl, "datetime", is_ptr=True, lite=False))
+        out.append(field_def(sf, sl, "string", is_ptr=True, constraint="max=256", lite=False))
+    return out
+
+
+def code_gen_block(entity: str, field_name: str, label: str, pattern: str) -> dict[str, Any]:
+    owner = f"{PKG_PREFIX}.{entity}.{field_name}"
+    return {
+        "key": "codeGenerator",
+        "id": BLOCK_IDS["codeGenerator"],
+        "name": label,
+        "stageInfo": {
+            "startup": {
+                "name": f"注册{label}",
+                "eventID": "/generator/register/",
+                "checkType": "preCheck",
+                "input": {
+                    "namespace": "*",
+                    "owner": owner,
+                    "name": label,
+                    "pattern": pattern,
+                    "initValue": "",
+                },
+                "output": {"errorCode": 0, "reason": ""},
+            },
+            "teardown": {
+                "name": f"注销{label}",
+                "eventID": "/generator/unregister/",
+                "checkType": "preCheck",
+                "input": {"namespace": "*", "owner": owner},
+                "output": {"errorCode": 0, "reason": ""},
+            },
+            "functions": {
+                "insert": {
+                    "name": f"生成{label}",
+                    "eventID": "/generator/refresh/code/",
+                    "checkType": "preCheck",
+                    "bindField": field_name,
+                    "input": {
+                        "namespace": "$referenceExtData.namespace",
+                        "owner": owner,
+                        "bindField": field_name,
+                    },
+                    "output": {"errorCode": 0, "reason": "", field_name: ""},
+                }
+            },
+        },
+    }
+
+
+def op_log_block() -> dict[str, Any]:
+    return {
+        "key": "operationlog",
+        "id": BLOCK_IDS["operationlog"],
+        "name": "操作日志",
+        "stageInfo": {
+            "functions": {
+                "*": {
+                    "name": "操作日志",
+                    "eventID": "/operation/logs",
+                    "checkType": "postCheck",
+                    "input": {"entity": "$referenceEntity", "value": "$referenceValue"},
+                    "output": {},
+                }
+            }
+        },
+    }
+
+
+def masking_block(field_name: str, label: str, mask_value: str = "***已脱敏***") -> dict[str, Any]:
+    fn = lambda name: {
+        "name": name,
+        "eventID": "/value/mask/",
+        "checkType": "postCheck",
+        "bindField": field_name,
+        "input": {"maskValue": mask_value},
+        "output": {field_name: ""},
+    }
+    return {
+        "key": "masking",
+        "id": BLOCK_IDS["masking"],
+        "name": label,
+        "stageInfo": {
+            "functions": {
+                "query": fn(f"详情{label}"),
+                "filter": fn(f"列表{label}"),
+            }
+        },
+    }
+
+
+def todo_block(
+    label: str,
+    status_field: str,
+    pending: list[str],
+    done: list[str],
+    title_tpl: str,
+    content_tpl: str,
+    route: str,
+    assignee_role: str,
+) -> dict[str, Any]:
+    payload = {
+        "entity": "$referenceEntity",
+        "value": "$referenceValue",
+        "sourceIDField": "id",
+        "statusField": status_field,
+        "namespaceField": "namespace",
+        "pendingStatuses": pending,
+        "doneStatuses": done,
+        "titleTemplate": title_tpl,
+        "contentTemplate": content_tpl,
+        "route": route,
+        "sourceAction": "",
+        "assigneeRole": assignee_role,
+    }
+    return {
+        "key": "todo",
+        "id": BLOCK_IDS["todo"],
+        "name": label,
+        "stageInfo": {
+            "functions": {
+                "insert": {"eventID": "/todos/sync/", "name": "同步待办", "checkType": "postCheck", "input": payload},
+                "update": {"eventID": "/todos/sync/", "name": "同步待办", "checkType": "postCheck", "input": payload},
+            }
+        },
+    }
+
+
+def totalizator_block(entity: str, label: str, unit: str) -> dict[str, Any]:
+    owner = f"{PKG_PREFIX}.{entity}.count"
+    return {
+        "key": "totalizator",
+        "id": BLOCK_IDS["totalizator"],
+        "name": label,
+        "stageInfo": {
+            "startup": {
+                "name": f"注册{label}",
+                "eventID": "/totalizator/register/",
+                "checkType": "preCheck",
+                "input": {"namespace": "*", "name": label, "unit": unit, "owner": owner, "trigger": "create_delete", "period": [1, 2, 3]},
+                "output": {},
+            },
+            "teardown": {
+                "name": f"注销{label}",
+                "eventID": "/totalizator/unregister/",
+                "checkType": "preCheck",
+                "input": {"namespace": "*", "owner": owner, "trigger": "create_delete", "period": [1, 2, 3]},
+                "output": {},
+            },
+            "functions": {
+                "insert": {
+                    "name": f"新增{label}",
+                    "eventID": "/totalizator/refresh/",
+                    "checkType": "postCheck",
+                    "input": {"namespace": "$referenceExtData.namespace", "owner": owner, "trigger": "create_delete", "action": "insert"},
+                    "output": {},
+                },
+                "delete": {
+                    "name": f"删除{label}",
+                    "eventID": "/totalizator/refresh/",
+                    "checkType": "postCheck",
+                    "input": {"namespace": "$referenceExtData.namespace", "owner": owner, "trigger": "create_delete", "action": "delete"},
+                    "output": {},
+                },
+            },
+        },
+    }
+
+
+def make_caps(query: bool = True, get: bool = True, create: bool = True, update: bool = True, delete: bool = False) -> dict[str, Any]:
+    return {
+        "enabled": True,
+        "capabilities": [
+            {"key": "query", "enabled": query},
+            {"key": "get", "enabled": get},
+            {"key": "create", "enabled": create},
+            {"key": "update", "enabled": update},
+            {"key": "delete", "enabled": delete},
+        ],
+    }
+
+
+def make_entity(
+    name: str,
+    show_name: str,
+    description: str,
+    fields: list[dict[str, Any]],
+    *,
+    unique: list[dict[str, Any]] | None = None,
+    indexes: list[dict[str, Any]] | None = None,
+    blocks: list[dict[str, Any]] | None = None,
+    caps: dict[str, Any] | None = None,
+    write_rules: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    return {
+        "id": 0,
+        "name": name,
+        "showName": show_name,
+        "icon": "",
+        "pkgPath": PKG_PATH,
+        "description": description,
+        "fields": fields,
+        "uniqueConstraints": unique or [],
+        "indexes": indexes or [],
+        "blockInfo": blocks or [],
+        "serviceExpose": caps or make_caps(),
+        "version": BUSINESS_VERSION,
+        "createTime": 0,
+        "updateTime": 0,
+        "writeRules": write_rules or {"apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version"},
+    }
+
+
+def audit_rule(*, include_update: bool = True) -> dict[str, str]:
+    r = {"createdAtField": "createdAt", "createdByField": "createdBy"}
+    if include_update:
+        r["updatedAtField"] = "updatedAt"
+        r["updatedByField"] = "updatedBy"
+    return r
+
+
+def script_eff(script_key: str, reads: list[str], writes: list[dict[str, Any]], timeout_ms: int = 1000) -> dict[str, Any]:
+    return {
+        "apiVersion": "magic.script-action-effect/v1",
+        "scriptKey": script_key,
+        "allowedReadEntities": [f"{PKG_PATH}/{r}" if not r.startswith("/") else r for r in reads],
+        "writeTargets": [
+            {
+                "entity": f"{PKG_PATH}/{w['entity']}" if not w["entity"].startswith("/") else w["entity"],
+                "operations": w["operations"],
+                "fields": w["fields"],
+            }
+            for w in writes
+        ],
+        "timeoutMs": timeout_ms,
+    }
+
+
+def build_entities() -> list[dict[str, Any]]:
+    entities: list[dict[str, Any]] = []
+
+    # 1. store
+    entities.append(make_entity(
+        "store", "门店渠道", "商户下属实体门店、档口或线上渠道主体。",
+        [
+            id_field(),
+            field_def("storeCode", "门店编码", "string", constraint="req,max=64"),
+            field_def("name", "门店名称", "string", constraint="req,max=128"),
+            field_def("storeType", "渠道类型", "string", constraint="req,max=32,in=retail_store:wholesale_stall:online"),
+            field_def("status", "状态", "string", constraint="req,max=32,in=active:inactive"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_store_code", "fields": ["storeCode"]}],
+        blocks=[code_gen_block("store", "storeCode", "门店编码生成", "STR-{fixed(4):1000}"), op_log_block()],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["storeCode"], "nonBlank": ["name"], "audit": audit_rule(),
+        },
+    ))
+
+    # 2. warehouse
+    entities.append(make_entity(
+        "warehouse", "实体仓库", "按仓严格隔离的库存物理容器，维护单调递增 ledgerSeq 供盘点并发校验。",
+        [
+            id_field(),
+            field_def("warehouseCode", "仓库编码", "string", constraint="req,max=64"),
+            field_def("name", "仓库名称", "string", constraint="req,max=128"),
+            field_def("address", "仓库地址", "string", is_ptr=True, constraint="max=256", lite=False),
+            field_def("ledgerSeq", "流水并发序号", "int64", description="由库存过账脚本原子递增，盘点并发防覆盖围栏"),
+            field_def("status", "状态", "string", constraint="req,max=32,in=active:inactive"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_warehouse_code", "fields": ["warehouseCode"]}],
+        blocks=[code_gen_block("warehouse", "warehouseCode", "仓库编码生成", "WH-{fixed(4):1000}"), op_log_block()],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["warehouseCode"], "nonBlank": ["name"], "audit": audit_rule(),
+        },
+    ))
+
+    # 3. storeWarehouseBinding
+    entities.append(make_entity(
+        "storeWarehouseBinding", "仓店绑定", "支持多门店共用同一实体仓的绑定关系表。",
+        [
+            id_field(),
+            field_def("bindingKey", "绑定唯一键", "string", constraint="req,max=128"),
+            ref_field("storeId", "门店", "store", required=True),
+            ref_field("warehouseId", "仓库", "warehouse", required=True),
+            field_def("isDefault", "默认履约仓", "boolean"),
+            field_def("status", "状态", "string", constraint="req,max=32,in=active:inactive"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_sw_bind", "fields": ["bindingKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["bindingKey"], "audit": audit_rule(),
+        },
+    ))
+
+    # 4. storePolicy
+    entities.append(make_entity(
+        "storePolicy", "门店策略开关", "固化 ClearLedger §7.3 默认策略，支持按门店运行期调整。",
+        [
+            id_field(),
+            field_def("policyKey", "策略键", "string", constraint="req,max=64"),
+            ref_field("storeId", "门店", "store", required=True),
+            field_def("allowNegativeStock", "允许临时负库存", "boolean", description="默认 false（严格拦截）"),
+            field_def("costMethod", "成本核算方法", "string", constraint="req,max=32,in=moving_weighted_avg"),
+            field_def("delayedPriceStrategy", "后补进价策略", "string", constraint="req,max=32,in=strategy_b_diff:strategy_a_retro"),
+            field_def("landedCostMode", "采购杂费默认归属", "string", constraint="req,max=32,in=expense_only:by_qty:by_amount"),
+            field_def("preferMemoryPrice", "优先带出客户记忆价", "boolean", description="默认 true"),
+            field_def("enableDailyClosing", "启用打烊日结", "boolean", description="默认 false（可选启用）"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_policy_key", "fields": ["policyKey"]}],
+        blocks=[op_log_block()],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["policyKey"], "audit": audit_rule(),
+        },
+    ))
+
+    # 5. accountingPeriod
+    entities.append(make_entity(
+        "accountingPeriod", "财务锁账期", "按门店维护锁账日期（calendarDates YYYY-MM-DD），锁账日及之前禁止一切过账与红冲。",
+        [
+            id_field(),
+            field_def("periodKey", "账期标识", "string", constraint="req,max=64"),
+            ref_field("storeId", "门店", "store", required=True),
+            field_def("lockBeforeDate", "锁账截止日", "string", is_ptr=True, constraint="max=10"),
+            field_def("status", "锁账状态", "string", constraint="req,max=32,in=open:locked"),
+            *action_audit_fields([("lockedAt", "锁账时间", "lockedBy", "锁账人")]),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_period_key", "fields": ["periodKey"]}],
+        blocks=[op_log_block()],
+        caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["periodKey"], "calendarDates": ["lockBeforeDate"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "open",
+                "transitions": [{"from": "open", "to": "locked"}, {"from": "locked", "to": "open"}],
+            },
+            "actions": [
+                {
+                    "key": "lock", "from": "open", "to": "locked",
+                    "timeField": "lockedAt", "subjectField": "lockedBy",
+                    "inputFields": ["lockBeforeDate"], "nonBlankInputs": ["lockBeforeDate"],
+                    "showName": "启用锁账", "description": "锁定截止日及之前的历史业务过账",
+                    "tone": "danger", "priority": 90,
+                    "confirm": {"required": True, "title": "确认财务锁账", "message": "锁账后该截止日及之前单据禁止直接过账或红冲，是否继续？"},
+                },
+                {
+                    "key": "unlock", "from": "locked", "to": "open",
+                    "showName": "解除锁账", "description": "店主授权解除当前门店锁账",
+                    "tone": "default", "priority": 40,
+                    "confirm": {"required": True, "title": "确认解除锁账", "message": "解除锁账后历史日期将重新允许过账，请确认已获店主授权。"},
+                },
+            ],
+        },
+    ))
+
+    # 6. spuStyle
+    entities.append(make_entity(
+        "spuStyle", "商品款档案 (SPU)", "商户级服装款式主档案，禁止凭同名自动并款。",
+        [
+            id_field(),
+            field_def("styleCode", "款号", "string", constraint="req,max=64"),
+            field_def("name", "款名", "string", constraint="req,max=128"),
+            field_def("category", "品类", "string", constraint="req,max=64"),
+            field_def("season", "季节", "string", is_ptr=True, constraint="max=32"),
+            field_def("fabric", "面料", "string", is_ptr=True, constraint="max=128", lite=False),
+            field_def("collar", "领口", "string", is_ptr=True, constraint="max=64", lite=False),
+            field_def("silhouette", "版型/工艺特征", "string", is_ptr=True, constraint="max=256", lite=False),
+            field_def("notes", "备注", "string", is_ptr=True, constraint="max=512", lite=False),
+            ref_field("defaultSupplierId", "默认供应商", "party", lite=False),
+            field_def("status", "状态", "string", constraint="req,max=32,in=active:archived"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_spu_code", "fields": ["styleCode"]}],
+        blocks=[code_gen_block("spuStyle", "styleCode", "款号生成", "SPU-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["styleCode"], "nonBlank": ["name"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "active",
+                "transitions": [{"from": "active", "to": "archived"}, {"from": "archived", "to": "active"}],
+            },
+            "actions": [
+                {"key": "archive", "from": "active", "to": "archived", "showName": "归档款式", "description": "归档停用该款", "tone": "danger", "priority": 30,
+                 "confirm": {"required": True, "title": "确认归档款式", "message": "归档后保留历史账务追溯，是否确认？"}},
+                {"key": "restore", "from": "archived", "to": "active", "showName": "恢复启用", "description": "重新启用已归档款式", "tone": "primary", "priority": 80},
+            ],
+        },
+    ))
+
+    # 7. skuItem
+    entities.append(make_entity(
+        "skuItem", "商品 SKU（色码）", "仅建实际存在的色码 SKU；sizeSystem 隔离确保 42 ≠ EU 42；条码可空唯一保留前导零。",
+        [
+            id_field(),
+            field_def("skuCode", "SKU 编码", "string", constraint="req,max=64"),
+            ref_field("spuId", "所属款式", "spuStyle", required=True),
+            field_def("colorName", "颜色", "string", constraint="req,max=64"),
+            field_def("colorFamily", "色系", "string", is_ptr=True, constraint="max=32", lite=False),
+            field_def("sizeSystem", "尺码体系", "string", constraint="req,max=32,in=alpha:cn_num:eu:height_bust:free:custom"),
+            field_def("sizeRaw", "原始尺码", "string", constraint="req,max=32"),
+            field_def("sizeNorm", "规范尺码", "string", is_ptr=True, constraint="max=32"),
+            field_def("unit", "单位", "string", constraint="req,max=16"),
+            field_def("barcode", "条码", "string", is_ptr=True, constraint="max=64", description="可空唯一，保留前导零，空值存 NULL"),
+            field_def("supplierSupplyStatus", "供方供货态", "string", constraint="req,max=32,in=available:discontinued"),
+            field_def("status", "状态", "string", constraint="req,max=32,in=active:archived"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[
+            {"name": "uq_cl_sku_code", "fields": ["skuCode"]},
+            {"name": "uq_cl_sku_barcode", "fields": ["barcode"]},
+            {"name": "uq_cl_sku_variant", "fields": ["spuId", "colorName", "sizeSystem", "sizeRaw"]},
+        ],
+        blocks=[code_gen_block("skuItem", "skuCode", "SKU编码生成", "SKU-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["skuCode"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "active",
+                "transitions": [{"from": "active", "to": "active"}, {"from": "active", "to": "archived"}],
+            },
+            "actions": [
+                {
+                    "key": "change-barcode", "from": "active", "to": "active",
+                    "inputFields": ["barcode"], "nonBlankInputs": ["barcode"],
+                    "showName": "变更条码", "description": "变更现役条码而不改变 SKU 身份",
+                    "tone": "default", "priority": 60,
+                    "confirm": {"required": True, "title": "确认变更条码", "message": "历史单据将保留原 SKU 身份，新条码立即生效，是否继续？"},
+                }
+            ],
+        },
+    ))
+
+    # 8. styleAlias
+    entities.append(make_entity(
+        "styleAlias", "款式别名", "区分整款/单色/单码/批次别名；临时别名需核实后才转 confirmed。",
+        [
+            id_field(),
+            field_def("aliasKey", "别名键", "string", constraint="req,max=64"),
+            ref_field("spuId", "款式", "spuStyle", required=True),
+            ref_field("skuId", "SKU", "skuItem"),
+            field_def("aliasText", "别名", "string", constraint="req,max=128"),
+            field_def("scope", "作用域", "string", constraint="req,max=32,in=style:color:sku:batch"),
+            field_def("status", "状态", "string", constraint="req,max=32,in=temp:confirmed:disabled"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_alias_key", "fields": ["aliasKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["aliasKey"], "nonBlank": ["aliasText"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "temp",
+                "transitions": [{"from": "temp", "to": "confirmed"}, {"from": "temp", "to": "disabled"}, {"from": "confirmed", "to": "disabled"}],
+            },
+            "actions": [
+                {"key": "confirm", "from": "temp", "to": "confirmed", "showName": "确认别名", "description": "核实通过临时别名", "tone": "primary", "priority": 90},
+                {"key": "disable", "fromStates": ["temp", "confirmed"], "to": "disabled", "showName": "停用别名", "description": "停用误导别名", "tone": "danger", "priority": 30},
+            ],
+        },
+    ))
+
+    # 9. styleMediaEvidence
+    entities.append(make_entity(
+        "styleMediaEvidence", "款图与媒体证据", "存储 magicFile 返回的不可变 URI 与 SHA-256（MP-03 升级位：后续可切换受管文件引用控件）。",
+        [
+            id_field(),
+            field_def("evidenceKey", "证据键", "string", constraint="req,max=64"),
+            ref_field("spuId", "款式", "spuStyle", required=True),
+            ref_field("skuId", "SKU", "skuItem"),
+            field_def("mediaType", "证据类型", "string", constraint="req,max=32,in=physical:catalog:chat_crop:detail:match"),
+            field_def("storageUri", "文件 URI", "string", constraint="req,max=512", description="MP-03 upgrade hook: managed magicFile ref"),
+            field_def("sha256", "内容摘要", "string", constraint="req,max=80"),
+            field_def("isCover", "主图", "boolean"),
+            field_def("sourceRef", "来源引用", "string", is_ptr=True, constraint="max=128", lite=False),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[
+            {"name": "uq_cl_media_key", "fields": ["evidenceKey"]},
+            {"name": "uq_cl_media_spu_sha", "fields": ["spuId", "sha256"]},
+        ],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["evidenceKey", "sha256"], "audit": audit_rule(),
+        },
+    ))
+
+    # 10. priceBook
+    entities.append(make_entity(
+        "priceBook", "批零多级价目表", "金额统一以分（int64）存储，界面按 scale=100 展示元。",
+        [
+            id_field(),
+            field_def("priceKey", "价目键", "string", constraint="req,max=64"),
+            ref_field("storeId", "门店覆盖", "store"),
+            ref_field("skuId", "SKU", "skuItem", required=True),
+            field_def("priceTier", "价格等级", "string", constraint="req,max=32,in=tag:retail:vip:wholesale_single:wholesale_pack"),
+            field_def("amountCents", "价格(分)", "int64", constraint="min=0"),
+            field_def("minPackQty", "打包起批件数", "int64", constraint="min=0"),
+            field_def("status", "状态", "string", constraint="req,max=32,in=active:inactive"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_price_key", "fields": ["priceKey"]}],
+        blocks=[op_log_block()],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["priceKey"], "audit": audit_rule(),
+        },
+    ))
+
+    # 11. partyPriceMemory
+    entities.append(make_entity(
+        "partyPriceMemory", "客户历史记忆价", "按客户与 SKU 记录最近成交价（分）。",
+        [
+            id_field(),
+            field_def("memoryKey", "记忆价键", "string", constraint="req,max=128"),
+            ref_field("partyId", "客户", "party", required=True),
+            ref_field("skuId", "SKU", "skuItem", required=True),
+            field_def("lastUnitPriceCents", "最近成交价(分)", "int64", constraint="min=0"),
+            field_def("lastOrderCode", "最近单号", "string", is_ptr=True, constraint="max=64"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_mem_key", "fields": ["memoryKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["memoryKey"], "audit": audit_rule(),
+        },
+    ))
+
+    # 12. party
+    entities.append(make_entity(
+        "party", "往来方档案", "统一客户/供应商主体（支持双身份，购销 AR/AP 账本严格隔离），手机号默认脱敏。",
+        [
+            id_field(),
+            field_def("partyCode", "往来编码", "string", constraint="req,max=64"),
+            field_def("partyType", "身份类型", "string", constraint="req,max=32,in=customer:supplier:both"),
+            field_def("name", "名称", "string", constraint="req,max=128"),
+            field_def("nickname", "昵称/简称", "string", is_ptr=True, constraint="max=64"),
+            field_def("phone", "手机号", "string", is_ptr=True, constraint="max=32"),
+            field_def("phoneTail", "手机尾号", "string", is_ptr=True, constraint="max=8"),
+            field_def("priceTier", "默认价级", "string", constraint="req,max=32,in=retail:vip:wholesale_single:wholesale_pack"),
+            field_def("settlementMode", "结算模式", "string", constraint="req,max=32,in=cash:monthly"),
+            field_def("arBalanceCents", "应收余额(分)", "int64"),
+            field_def("apBalanceCents", "应付余额(分)", "int64"),
+            field_def("status", "状态", "string", constraint="req,max=32,in=active:disabled"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_party_code", "fields": ["partyCode"]}],
+        blocks=[
+            code_gen_block("party", "partyCode", "往来编码生成", "PTY-{fixed(5):10000}"),
+            masking_block("phone", "手机号脱敏", "***已脱敏***"),
+            op_log_block(),
+        ],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["partyCode"], "nonBlank": ["name"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "active",
+                "transitions": [{"from": "active", "to": "disabled"}, {"from": "disabled", "to": "active"}],
+            },
+            "actions": [
+                {"key": "disable", "from": "active", "to": "disabled", "showName": "停用往来方", "description": "停用后不可新开单", "tone": "danger", "priority": 30},
+                {"key": "enable", "from": "disabled", "to": "active", "showName": "重新启用", "description": "恢复往来方交易资格", "tone": "primary", "priority": 80},
+            ],
+        },
+    ))
+
+    # 13. partyAddress
+    entities.append(make_entity(
+        "partyAddress", "往来方多地址", "单客支持多条收/发地址，订单下单快照地址，改当单不覆地址库。",
+        [
+            id_field(),
+            field_def("addressKey", "地址键", "string", constraint="req,max=64"),
+            ref_field("partyId", "往来方", "party", required=True),
+            field_def("role", "地址角色", "string", constraint="req,max=32,in=sender:receiver"),
+            field_def("contactName", "联系人", "string", constraint="req,max=64"),
+            field_def("phone", "联系电话", "string", constraint="req,max=32"),
+            field_def("fullAddress", "详细地址", "string", constraint="req,max=512"),
+            field_def("isDefault", "默认地址", "boolean"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_addr_key", "fields": ["addressKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["addressKey"], "audit": audit_rule(),
+        },
+    ))
+
+    # 14. inventoryBalance (11-dim stock balance; ordinary update/delete CLOSED)
+    entities.append(make_entity(
+        "inventoryBalance", "11 维多态库存余额", "仅由具名过账脚本原子变更（关闭普通 update/delete）；binCode 默认 DEFAULT。",
+        [
+            id_field(),
+            field_def("balanceKey", "余额唯一键", "string", constraint="req,max=160"),
+            ref_field("warehouseId", "仓库", "warehouse", required=True),
+            ref_field("skuId", "SKU", "skuItem", required=True),
+            field_def("binCode", "货位码", "string", constraint="req,max=32"),
+            field_def("onHandGood", "自有正品实存", "int64"),
+            field_def("reservedQty", "已占用", "int64"),
+            field_def("availableQty", "当前可用", "int64"),
+            field_def("pendingShipQty", "待发货", "int64"),
+            field_def("purchaseInTransit", "采购在途", "int64"),
+            field_def("transferInTransit", "调拨在途", "int64"),
+            field_def("returnPendingInspect", "售后待验", "int64"),
+            field_def("defectiveQty", "残次隔离", "int64"),
+            field_def("borrowedInQty", "借入代管", "int64"),
+            field_def("lentOutQty", "借出在外", "int64"),
+            field_def("negativeDebtQty", "负库存挂账", "int64"),
+            field_def("movingAvgCostCents", "移动加权成本(分)", "int64"),
+            field_def("costStatus", "成本状态", "string", constraint="req,max=32,in=pending:confirmed"),
+            field_def("status", "库存状态", "string", constraint="req,max=32,in=normal:negative_debt"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[
+            {"name": "uq_cl_inv_key", "fields": ["balanceKey"]},
+            {"name": "uq_cl_inv_wh_sku_bin", "fields": ["warehouseId", "skuId", "binCode"]},
+        ],
+        blocks=[
+            todo_block(
+                "负库存挂账待办", "status", ["negative_debt"], ["normal"],
+                "负库存挂账：{balanceKey}", "库存 {balanceKey} 当前存在负库存挂账，请及时补录采购验收或期初。",
+                "/inventory", "warehouse-keeper",
+            ),
+            op_log_block(),
+        ],
+        caps=make_caps(query=True, get=True, create=False, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["balanceKey"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "normal",
+                "transitions": [{"from": "normal", "to": "negative_debt"}, {"from": "negative_debt", "to": "normal"}],
+            },
+            "actions": [
+                {
+                    "key": "inspect-matrix", "to": "",
+                    "showName": "查看色码矩阵", "description": "汇总同款全色码 11 维库存矩阵（只读）",
+                    "tone": "default", "priority": 80,
+                    "scriptEffect": script_eff("inventoryBalance.inspectMatrix", ["skuItem", "spuStyle", "inventoryBalance"], []),
+                }
+            ],
+        },
+    ))
+
+    # 15. inventoryLedger (appendOnly)
+    entities.append(make_entity(
+        "inventoryLedger", "不可变库存流水账", "纯追加（appendOnly），支持任意时间点账实还原。",
+        [
+            id_field(),
+            field_def("ledgerNo", "流水号", "string", constraint="req,max=96"),
+            ref_field("warehouseId", "仓库", "warehouse", required=True),
+            ref_field("skuId", "SKU", "skuItem", required=True),
+            field_def("binCode", "货位码", "string", constraint="req,max=32"),
+            field_def("bucket", "变动口径", "string", constraint="req,max=32,in=on_hand_good:reserved:purchase_in_transit:defective"),
+            field_def("deltaQty", "变动数量", "int64"),
+            field_def("balanceBefore", "变动前", "int64"),
+            field_def("balanceAfter", "变动后", "int64"),
+            field_def("refType", "来源类型", "string", constraint="req,max=32,in=opening_balance:purchase_receipt:sales_reserve:sales_release:sales_dispatch:after_sales_return"),
+            field_def("refCode", "来源单号", "string", constraint="req,max=96"),
+            field_def("unitCostCents", "单位成本(分)", "int64"),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            *audit_fields(include_update=False),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_ledger_no", "fields": ["ledgerNo"]}],
+        indexes=[{"name": "ix_cl_ledger_wh_date", "fields": ["bizDate"]}],
+        caps=make_caps(query=True, get=True, create=False, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": True, "versionField": "version",
+            "immutable": ["ledgerNo"], "calendarDates": ["bizDate"], "audit": audit_rule(include_update=False),
+        },
+    ))
+
+    # 16. openingStockBatch
+    entities.append(make_entity(
+        "openingStockBatch", "期初库存建账批次", "渐进式期初入库（不变量 #6：零采购额、零供应商应付）。",
+        [
+            id_field(),
+            field_def("batchNo", "期初单号", "string", constraint="req,max=64"),
+            ref_field("storeId", "门店", "store", required=True),
+            ref_field("warehouseId", "仓库", "warehouse", required=True),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            field_def("notes", "备注", "string", is_ptr=True, constraint="max=256", lite=False),
+            field_def("status", "状态", "string", constraint="req,max=32,in=draft:committed:cancelled"),
+            *action_audit_fields([("committedAt", "过账时间", "committedBy", "过账人")]),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_ob_no", "fields": ["batchNo"]}],
+        blocks=[code_gen_block("openingStockBatch", "batchNo", "期初单号生成", "OB-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["batchNo"], "calendarDates": ["bizDate"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "draft",
+                "transitions": [{"from": "draft", "to": "committed"}, {"from": "draft", "to": "cancelled"}],
+            },
+            "actions": [
+                {
+                    "key": "commit", "from": "draft", "to": "committed",
+                    "timeField": "committedAt", "subjectField": "committedBy",
+                    "showName": "过账入库", "description": "期初库存入库（不产生采购额与供应商应付）",
+                    "tone": "primary", "priority": 95,
+                    "confirm": {"required": True, "title": "确认期初过账", "message": "过账后将增加正品库存并生成不可变期初流水，是否继续？"},
+                    "scriptEffect": script_eff(
+                        "openingStockBatch.commit",
+                        ["accountingPeriod", "openingStockLine", "inventoryBalance", "warehouse"],
+                        [
+                            {"entity": "inventoryBalance", "operations": ["insert", "update"], "fields": ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "pendingShipQty", "purchaseInTransit", "transferInTransit", "returnPendingInspect", "defectiveQty", "borrowedInQty", "lentOutQty", "negativeDebtQty", "movingAvgCostCents", "costStatus", "status", "version"]},
+                            {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
+                            {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
+                        ],
+                    ),
+                },
+                {"key": "cancel", "from": "draft", "to": "cancelled", "showName": "作废草稿", "description": "作废未过账期初草稿", "tone": "danger", "priority": 20},
+            ],
+        },
+    ))
+
+    # 17. openingStockLine
+    entities.append(make_entity(
+        "openingStockLine", "期初库存明细", "期初建账 SKU 明细行（每批 <= 15 行）。",
+        [
+            id_field(),
+            field_def("lineKey", "明细键", "string", constraint="req,max=64"),
+            ref_field("batchId", "期初批次", "openingStockBatch", required=True),
+            ref_field("skuId", "SKU", "skuItem", required=True),
+            field_def("binCode", "货位码", "string", constraint="req,max=32"),
+            field_def("qty", "期初数量", "int64", constraint="req,min=1"),
+            field_def("unitCostCents", "期初单位成本(分)", "int64", is_ptr=True),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_obl_key", "fields": ["lineKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["lineKey"], "audit": audit_rule(),
+        },
+    ))
+
+    # 18. purchaseOrder
+    entities.append(make_entity(
+        "purchaseOrder", "采购订单", "支持精确 SKU 与混款价格池订货，支持先实物后补价。",
+        [
+            id_field(),
+            field_def("poNo", "采购单号", "string", constraint="req,max=64"),
+            ref_field("storeId", "采购门店", "store", required=True),
+            ref_field("warehouseId", "收货仓库", "warehouse", required=True),
+            ref_field("supplierId", "供应商", "party", required=True),
+            field_def("orderType", "单据类型", "string", constraint="req,max=32,in=normal:presale_agg:spot"),
+            field_def("paymentTerms", "结算方式", "string", constraint="req,max=32,in=prepaid:pay_on_delivery:monthly:tbd"),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            field_def("totalAmountCents", "确认总额(分)", "int64"),
+            field_def("settledCents", "已核销(分)", "int64"),
+            field_def("status", "订单状态", "string", constraint="req,max=32,in=draft:confirmed:closed:cancelled"),
+            *action_audit_fields([
+                ("confirmedAt", "确认时间", "confirmedBy", "确认人"),
+                ("closedAt", "结单时间", "closedBy", "结单人"),
+                ("cancelledAt", "取消时间", "cancelledBy", "取消人"),
+            ]),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_po_no", "fields": ["poNo"]}],
+        blocks=[
+            code_gen_block("purchaseOrder", "poNo", "采购单号生成", "PO-{YYYYMMDD}-{fixed(4):1000}"),
+            op_log_block(),
+            totalizator_block("purchaseOrder", "采购单计数", "单"),
+        ],
+        caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["poNo"], "calendarDates": ["bizDate"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "draft",
+                "transitions": [
+                    {"from": "draft", "to": "confirmed"},
+                    {"from": "confirmed", "to": "closed"},
+                    {"from": "draft", "to": "cancelled"},
+                    {"from": "confirmed", "to": "cancelled"},
+                ],
+            },
+            "actions": [
+                {
+                    "key": "confirm", "from": "draft", "to": "confirmed",
+                    "timeField": "confirmedAt", "subjectField": "confirmedBy",
+                    "showName": "确认订货", "description": "计入采购在途并按已确认进价累加供应商应付",
+                    "tone": "primary", "priority": 95,
+                    "scriptEffect": script_eff(
+                        "purchaseOrder.confirmOrder",
+                        ["accountingPeriod", "purchaseLine", "inventoryBalance", "party"],
+                        [
+                            {"entity": "inventoryBalance", "operations": ["adjust"], "fields": ["purchaseInTransit"]},
+                            {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
+                            {"entity": "party", "operations": ["adjust"], "fields": ["apBalanceCents"]},
+                        ],
+                    ),
+                },
+                {"key": "close", "from": "confirmed", "to": "closed", "timeField": "closedAt", "subjectField": "closedBy", "showName": "手动结单", "description": "完结采购订单", "tone": "default", "priority": 60},
+                {"key": "cancel", "fromStates": ["draft", "confirmed"], "to": "cancelled", "timeField": "cancelledAt", "subjectField": "cancelledBy", "showName": "取消采购单", "description": "取消未结采购单", "tone": "danger", "priority": 20},
+            ],
+        },
+    ))
+
+    # 19. purchaseLine
+    entities.append(make_entity(
+        "purchaseLine", "采购单明细", "支持 exact_sku 与 mixed_price_pool，unitPriceCents 可空支撑先实物后补价。",
+        [
+            id_field(),
+            field_def("lineKey", "明细键", "string", constraint="req,max=64"),
+            ref_field("purchaseOrderId", "采购单", "purchaseOrder", required=True),
+            field_def("lineMode", "行模式", "string", constraint="req,max=32,in=exact_sku:mixed_price_pool"),
+            ref_field("skuId", "SKU", "skuItem"),
+            field_def("description", "说明", "string", is_ptr=True, constraint="max=256", lite=False),
+            field_def("orderedQty", "订货数量", "int64", constraint="req,min=1"),
+            field_def("receivedQty", "已收货数", "int64"),
+            field_def("unitPriceCents", "进价(分)", "int64", is_ptr=True),
+            field_def("lineAmountCents", "行金额(分)", "int64"),
+            field_def("costStatus", "成本核价态", "string", constraint="req,max=32,in=pending:confirmed"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_pol_key", "fields": ["lineKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["lineKey"], "audit": audit_rule(),
+            "actions": [
+                {
+                    "key": "patch-unit-price", "to": "",
+                    "showName": "后补进价(策略B)", "description": "更新当期移动加权成本并追加成本差异流水，不回溯历史销售单",
+                    "tone": "primary", "priority": 85,
+                    "parameters": [
+                        {"name": "unitPriceCents", "showName": "核定进价(分)", "type": "int64", "required": True, "min": 1, "max": 100000000, "placeholder": "例如 8500"},
+                        {"name": "bizDate", "showName": "补价业务日期", "type": "string", "required": True, "placeholder": "YYYY-MM-DD"},
+                    ],
+                    "confirm": {"required": True, "title": "确认补录进价", "message": "按策略 B 重算当前库存加权成本并写入当期差异流水，不回溯改写历史销售单。"},
+                    "scriptEffect": script_eff(
+                        "purchaseLine.patchUnitPrice",
+                        ["purchaseOrder", "accountingPeriod", "inventoryBalance"],
+                        [
+                            {"entity": "purchaseLine", "operations": ["update"], "fields": ["unitPriceCents", "lineAmountCents", "costStatus"]},
+                            {"entity": "inventoryBalance", "operations": ["update"], "fields": ["movingAvgCostCents", "costStatus"]},
+                            {"entity": "skuCostLedger", "operations": ["insert"], "fields": ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"]},
+                        ],
+                    ),
+                }
+            ],
+        },
+    ))
+
+    # 20. receiptBatch
+    entities.append(make_entity(
+        "receiptBatch", "收货验收批次", "整批先收后分款主单，强守恒（不变量 #2，排除 shortage）。",
+        [
+            id_field(),
+            field_def("batchNo", "收货批号", "string", constraint="req,max=64"),
+            ref_field("purchaseOrderId", "采购单", "purchaseOrder", required=True),
+            ref_field("storeId", "门店", "store", required=True),
+            ref_field("warehouseId", "仓库", "warehouse", required=True),
+            field_def("actualArrivedQty", "实到总件数", "int64", constraint="req,min=1"),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            field_def("status", "分款状态", "string", constraint="req,max=32,in=open:partial:closed"),
+            *action_audit_fields([("allocatedAt", "分款时间", "allocatedBy", "分款人"), ("closedAt", "结批时间", "closedBy", "结批人")]),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_rb_no", "fields": ["batchNo"]}],
+        blocks=[
+            code_gen_block("receiptBatch", "batchNo", "收货批号生成", "RB-{YYYYMMDD}-{fixed(4):1000}"),
+            todo_block(
+                "收货待分款待办", "status", ["open", "partial"], ["closed"],
+                "待分款收货批：{batchNo}", "批次 {batchNo}（实到 {actualArrivedQty} 件）尚未完成全部分款结批。",
+                "/receipts", "warehouse-keeper",
+            ),
+            op_log_block(),
+        ],
+        caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["batchNo"], "calendarDates": ["bizDate"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "open",
+                "transitions": [{"from": "open", "to": "partial"}, {"from": "open", "to": "closed"}, {"from": "partial", "to": "closed"}],
+            },
+            "actions": [
+                {
+                    "key": "allocate", "fromStates": ["open", "partial"], "to": "partial",
+                    "timeField": "allocatedAt", "subjectField": "allocatedBy",
+                    "showName": "提交分款入库", "description": "校验分款守恒并将新增正品/残次过账入库（防重复）",
+                    "tone": "primary", "priority": 95,
+                    "scriptEffect": script_eff(
+                        "receiptBatch.commitAllocation",
+                        ["accountingPeriod", "receiptAllocation", "inventoryBalance", "warehouse", "purchaseLine"],
+                        [
+                            {"entity": "receiptAllocation", "operations": ["update"], "fields": ["stockedApplied"]},
+                            {"entity": "inventoryBalance", "operations": ["insert", "update"], "fields": ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "pendingShipQty", "purchaseInTransit", "transferInTransit", "returnPendingInspect", "defectiveQty", "borrowedInQty", "lentOutQty", "negativeDebtQty", "movingAvgCostCents", "costStatus", "status", "version"]},
+                            {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
+                            {"entity": "skuCostLedger", "operations": ["insert"], "fields": ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"]},
+                            {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
+                        ],
+                    ),
+                },
+                {
+                    "key": "close-batch", "fromStates": ["open", "partial"], "to": "closed",
+                    "timeField": "closedAt", "subjectField": "closedBy",
+                    "showName": "完结收货批", "description": "校验零待分款后结批",
+                    "tone": "default", "priority": 70,
+                    "scriptEffect": script_eff(
+                        "receiptBatch.commitAllocation",
+                        ["accountingPeriod", "receiptAllocation", "inventoryBalance", "warehouse", "purchaseLine"],
+                        [
+                            {"entity": "receiptAllocation", "operations": ["update"], "fields": ["stockedApplied"]},
+                            {"entity": "inventoryBalance", "operations": ["insert", "update"], "fields": ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "pendingShipQty", "purchaseInTransit", "transferInTransit", "returnPendingInspect", "defectiveQty", "borrowedInQty", "lentOutQty", "negativeDebtQty", "movingAvgCostCents", "costStatus", "status", "version"]},
+                            {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
+                            {"entity": "skuCostLedger", "operations": ["insert"], "fields": ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"]},
+                            {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
+                        ],
+                    ),
+                },
+            ],
+        },
+    ))
+
+    # 21. receiptAllocation
+    entities.append(make_entity(
+        "receiptAllocation", "整批分款明细", "记录未分款/待补码/良品入库/残次/少发/错发/多发；stockedApplied 防重复累加。",
+        [
+            id_field(),
+            field_def("allocKey", "分款键", "string", constraint="req,max=64"),
+            ref_field("receiptBatchId", "收货批次", "receiptBatch", required=True),
+            ref_field("purchaseLineId", "采购行", "purchaseLine"),
+            ref_field("spuId", "款式", "spuStyle"),
+            ref_field("skuId", "SKU", "skuItem"),
+            field_def("allocStatus", "分款态", "string", constraint="req,max=32,in=unclassified:style_only_pending_size:good_stocked:defective:shortage:wrong_item:overage"),
+            field_def("qty", "数量", "int64", constraint="req,min=1"),
+            field_def("unitCostCents", "单位成本(分)", "int64", is_ptr=True),
+            field_def("stockedApplied", "已入账", "boolean"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_ra_key", "fields": ["allocKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["allocKey"], "audit": audit_rule(),
+        },
+    ))
+
+    # 22. skuCostLedger (appendOnly)
+    entities.append(make_entity(
+        "skuCostLedger", "SKU 成本台账", "纯追加（appendOnly）；未核进价标 pending，禁止输出 0 成本虚假毛利。",
+        [
+            id_field(),
+            field_def("entryNo", "台账编号", "string", constraint="req,max=96"),
+            ref_field("warehouseId", "仓库", "warehouse", required=True),
+            ref_field("skuId", "SKU", "skuItem", required=True),
+            field_def("costStatus", "成本状态", "string", constraint="req,max=32,in=pending:confirmed"),
+            field_def("unitCostCents", "批次单价(分)", "int64"),
+            field_def("movingAvgCostCents", "移动加权价(分)", "int64"),
+            field_def("adjustmentDeltaCents", "差异调整额(分)", "int64"),
+            field_def("refCode", "关联单号", "string", constraint="req,max=96"),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            *audit_fields(include_update=False),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_cost_no", "fields": ["entryNo"]}],
+        caps=make_caps(query=True, get=True, create=False, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": True, "versionField": "version",
+            "immutable": ["entryNo"], "calendarDates": ["bizDate"], "audit": audit_rule(include_update=False),
+        },
+    ))
+
+    # 23. salesOrder
+    entities.append(make_entity(
+        "salesOrder", "销售订单", "draft/parked 不占库存；confirm 按门店策略占货并分摊整单优惠；地址字段快照扁平化。",
+        [
+            id_field(),
+            field_def("soNo", "销售单号", "string", constraint="req,max=64"),
+            ref_field("storeId", "门店", "store", required=True),
+            ref_field("warehouseId", "履约仓", "warehouse", required=True),
+            ref_field("customerId", "客户", "party", required=True),
+            field_def("orderSource", "订单来源", "string", constraint="req,max=32,in=pos:wechat_import:voice:b2b"),
+            field_def("splitShipPolicy", "拆包策略", "string", constraint="req,max=32,in=wait_all:ship_ready:ask_first"),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            field_def("grossAmountCents", "折前总额(分)", "int64"),
+            field_def("headerDiscountCents", "整单优惠(分)", "int64"),
+            field_def("settledCents", "已核销(分)", "int64"),
+            field_def("shipContactName", "收货人快照", "string", is_ptr=True, constraint="max=64", lite=False),
+            field_def("shipPhone", "收货电话快照", "string", is_ptr=True, constraint="max=32", lite=False),
+            field_def("shipFullAddress", "收货地址快照", "string", is_ptr=True, constraint="max=512", lite=False),
+            field_def("shipNote", "发货备注", "string", is_ptr=True, constraint="max=256", lite=False),
+            field_def("status", "订单状态", "string", constraint="req,max=32,in=draft:parked:confirmed:partial_shipped:shipped:completed:cancelled"),
+            *action_audit_fields([
+                ("confirmedAt", "确认时间", "confirmedBy", "确认人"),
+                ("cancelledAt", "取消时间", "cancelledBy", "取消人"),
+                ("completedAt", "完成时间", "completedBy", "完成人"),
+            ]),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_so_no", "fields": ["soNo"]}],
+        blocks=[
+            code_gen_block("salesOrder", "soNo", "销售单号生成", "SO-{YYYYMMDD}-{fixed(4):1000}"),
+            op_log_block(),
+            totalizator_block("salesOrder", "销售单计数", "单"),
+        ],
+        caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["soNo"], "calendarDates": ["bizDate"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "draft",
+                "transitions": [
+                    {"from": "draft", "to": "parked"},
+                    {"from": "parked", "to": "draft"},
+                    {"from": "draft", "to": "confirmed"},
+                    {"from": "parked", "to": "confirmed"},
+                    {"from": "confirmed", "to": "partial_shipped"},
+                    {"from": "confirmed", "to": "shipped"},
+                    {"from": "partial_shipped", "to": "shipped"},
+                    {"from": "shipped", "to": "completed"},
+                    {"from": "draft", "to": "cancelled"},
+                    {"from": "parked", "to": "cancelled"},
+                    {"from": "confirmed", "to": "cancelled"},
+                ],
+            },
+            "actions": [
+                {
+                    "key": "preview-quote", "to": "",
+                    "showName": "预检报价与缺口", "description": "批零隔离带价、优惠分摊与可用库存缺口试算（只读）",
+                    "tone": "default", "priority": 85,
+                    "scriptEffect": script_eff(
+                        "salesOrder.previewQuote",
+                        ["salesLine", "party", "storePolicy", "priceBook", "partyPriceMemory", "inventoryBalance"],
+                        [],
+                    ),
+                },
+                {"key": "park", "from": "draft", "to": "parked", "showName": "挂单", "description": "挂起草稿（不占库存）", "tone": "default", "priority": 50},
+                {
+                    "key": "confirm", "fromStates": ["draft", "parked"], "to": "confirmed",
+                    "timeField": "confirmedAt", "subjectField": "confirmedBy",
+                    "showName": "确认开单占货", "description": "校验账期与负库存策略，原子占货、分摊净额并更新记忆价",
+                    "tone": "primary", "priority": 100,
+                    "scriptEffect": script_eff(
+                        "salesOrder.reserveOrRelease",
+                        ["accountingPeriod", "storePolicy", "salesLine", "inventoryBalance", "warehouse", "party", "partyPriceMemory"],
+                        [
+                            {"entity": "salesLine", "operations": ["update"], "fields": ["allocatedNetCents", "unitCostSnapshotCents", "negativeStockFlag"]},
+                            {"entity": "inventoryBalance", "operations": ["update"], "fields": ["reservedQty", "pendingShipQty", "availableQty", "negativeDebtQty", "status"]},
+                            {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
+                            {"entity": "partyPriceMemory", "operations": ["insert", "update"], "fields": ["memoryKey", "partyId", "skuId", "lastUnitPriceCents", "lastOrderCode", "version"]},
+                            {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents"]},
+                            {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
+                        ],
+                    ),
+                },
+                {"key": "complete", "from": "shipped", "to": "completed", "timeField": "completedAt", "subjectField": "completedBy", "showName": "完结订单", "description": "全发完结归档", "tone": "primary", "priority": 70},
+                {
+                    "key": "cancel", "fromStates": ["draft", "parked", "confirmed"], "to": "cancelled",
+                    "timeField": "cancelledAt", "subjectField": "cancelledBy",
+                    "showName": "取消订单", "description": "草稿/挂单零库存变动，已确认单原子释放占用与应收",
+                    "tone": "danger", "priority": 20,
+                    "confirm": {"required": True, "title": "确认取消订单", "message": "若订单已占货，取消将原子释放占用库存与应收余额。"},
+                    "scriptEffect": script_eff(
+                        "salesOrder.reserveOrRelease",
+                        ["accountingPeriod", "storePolicy", "salesLine", "inventoryBalance", "warehouse", "party", "partyPriceMemory"],
+                        [
+                            {"entity": "salesLine", "operations": ["update"], "fields": ["cancelledQty", "allocatedNetCents", "unitCostSnapshotCents", "negativeStockFlag"]},
+                            {"entity": "inventoryBalance", "operations": ["update"], "fields": ["reservedQty", "pendingShipQty", "availableQty", "negativeDebtQty", "status"]},
+                            {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
+                            {"entity": "partyPriceMemory", "operations": ["insert", "update"], "fields": ["memoryKey", "partyId", "skuId", "lastUnitPriceCents", "lastOrderCode", "version"]},
+                            {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents"]},
+                            {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
+                        ],
+                    ),
+                },
+            ],
+        },
+    ))
+
+    # 24. salesLine (computed lineSubtotalCents)
+    entities.append(make_entity(
+        "salesLine", "销售订单明细", "allocatedNetCents 作为售后退换唯一成交依据；lineSubtotalCents 由服务端自动计算。",
+        [
+            id_field(),
+            field_def("lineKey", "明细键", "string", constraint="req,max=64"),
+            ref_field("salesOrderId", "销售单", "salesOrder", required=True),
+            ref_field("skuId", "SKU", "skuItem", required=True),
+            field_def("qty", "数量", "int64", constraint="req,min=1"),
+            field_def("shippedQty", "已发货数", "int64"),
+            field_def("cancelledQty", "已取消数", "int64"),
+            field_def("returnedQty", "已退货数", "int64"),
+            field_def("listPriceCents", "标价(分)", "int64"),
+            field_def("dealPriceCents", "成交单价(分)", "int64"),
+            field_def("lineSubtotalCents", "折前小计(分)", "int64", description="服务端 computed 自动计算"),
+            field_def("allocatedNetCents", "分摊净额(分)", "int64"),
+            field_def("unitCostSnapshotCents", "出库成本快照(分)", "int64", lite=False),
+            field_def("isGift", "赠品", "boolean"),
+            field_def("isDropship", "一件代发", "boolean"),
+            field_def("negativeStockFlag", "负库存成交标记", "boolean"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_sl_key", "fields": ["lineKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["lineKey"], "audit": audit_rule(),
+            "computed": [
+                {"targetField": "lineSubtotalCents", "op": "mul", "leftField": "qty", "rightField": "dealPriceCents", "scale": 0}
+            ],
+        },
+    ))
+
+    # 25. shipment
+    entities.append(make_entity(
+        "shipment", "出库包裹单", "天然支持一单多包（拆包）与多单合包，发货成功同事务生成不可变打印快照。",
+        [
+            id_field(),
+            field_def("shipmentNo", "包裹单号", "string", constraint="req,max=64"),
+            ref_field("storeId", "门店", "store", required=True),
+            ref_field("warehouseId", "发货仓", "warehouse", required=True),
+            field_def("carrier", "物流承运商", "string", is_ptr=True, constraint="max=64"),
+            field_def("trackingNo", "运单号", "string", is_ptr=True, constraint="max=64"),
+            field_def("estFreightCents", "预估运费(分)", "int64"),
+            field_def("actualFreightCents", "实付运费(分)", "int64"),
+            field_def("freightPayer", "运费承担", "string", constraint="req,max=32,in=seller:buyer:cod"),
+            field_def("isDropship", "一件代发", "boolean"),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            field_def("status", "包裹状态", "string", constraint="req,max=32,in=picking:packed:dispatched:signed"),
+            *action_audit_fields([("dispatchedAt", "出库时间", "dispatchedBy", "出库人"), ("signedAt", "签收时间", "signedBy", "签收人")]),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_shp_no", "fields": ["shipmentNo"]}],
+        blocks=[code_gen_block("shipment", "shipmentNo", "包裹单号生成", "SHP-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["shipmentNo"], "calendarDates": ["bizDate"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "picking",
+                "transitions": [{"from": "picking", "to": "packed"}, {"from": "packed", "to": "dispatched"}, {"from": "dispatched", "to": "signed"}],
+            },
+            "actions": [
+                {"key": "pack", "from": "picking", "to": "packed", "showName": "打包完成", "description": "确认拣货打包完成", "tone": "default", "priority": 75},
+                {
+                    "key": "dispatch", "from": "packed", "to": "dispatched",
+                    "timeField": "dispatchedAt", "subjectField": "dispatchedBy",
+                    "showName": "出库发货", "description": "原子扣减实存与占用并签发不可变打印快照",
+                    "tone": "primary", "priority": 100,
+                    "scriptEffect": script_eff(
+                        "shipment.dispatch",
+                        ["accountingPeriod", "shipmentItem", "salesLine", "salesOrder", "inventoryBalance", "warehouse"],
+                        [
+                            {"entity": "salesLine", "operations": ["update"], "fields": ["shippedQty"]},
+                            {"entity": "salesOrder", "operations": ["update"], "fields": ["status"]},
+                            {"entity": "inventoryBalance", "operations": ["update"], "fields": ["onHandGood", "reservedQty", "pendingShipQty", "availableQty", "negativeDebtQty", "status"]},
+                            {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
+                            {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
+                            {"entity": "printSnapshot", "operations": ["insert"], "fields": ["snapshotNo", "refType", "refCode", "templateType", "payloadText"]},
+                        ],
+                    ),
+                },
+                {"key": "sign", "from": "dispatched", "to": "signed", "timeField": "signedAt", "subjectField": "signedBy", "showName": "确认签收", "description": "标记客户签收", "tone": "primary", "priority": 80},
+            ],
+        },
+    ))
+
+    # 26. shipmentItem
+    entities.append(make_entity(
+        "shipmentItem", "包裹内件明细", "关联销售明细行与本包实发件数。",
+        [
+            id_field(),
+            field_def("itemKey", "内件键", "string", constraint="req,max=64"),
+            ref_field("shipmentId", "包裹", "shipment", required=True),
+            ref_field("salesLineId", "销售明细", "salesLine", required=True),
+            field_def("qty", "本包数量", "int64", constraint="req,min=1"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_shpi_key", "fields": ["itemKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["itemKey"], "audit": audit_rule(),
+        },
+    ))
+
+    # 27. afterSalesOrder (goods/finance decoupled)
+    entities.append(make_entity(
+        "afterSalesOrder", "售后退换单", "货态与款态彻底解耦：退货申请不回库，同价换货内部抵扣零现金虚增，仅退款不动库存。",
+        [
+            id_field(),
+            field_def("asNo", "售后单号", "string", constraint="req,max=64"),
+            ref_field("storeId", "门店", "store", required=True),
+            ref_field("warehouseId", "退回仓", "warehouse", required=True),
+            ref_field("originSalesOrderId", "原销售单", "salesOrder", required=True),
+            field_def("afterSalesType", "售后类型", "string", constraint="req,max=32,in=cancel_unshipped:return_goods:exchange:refund_only_allowance"),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            field_def("goodsStatus", "货态", "string", constraint="req,max=32,in=requested:awaiting_return:inspected:not_required:closed"),
+            field_def("financeStatus", "款态", "string", constraint="req,max=32,in=unsettled:partial_settled:settled"),
+            field_def("internalOffsetCents", "同价换货抵扣(分)", "int64"),
+            field_def("refundDueCents", "应退净额(分)", "int64"),
+            field_def("refundPaidCents", "实退金额(分)", "int64"),
+            field_def("requireReceiveFirst", "须先收货后退款", "boolean"),
+            *action_audit_fields([("inspectedAt", "验货时间", "inspectedBy", "验货人"), ("closedAt", "结单时间", "closedBy", "结单人")]),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_as_no", "fields": ["asNo"]}],
+        blocks=[
+            code_gen_block("afterSalesOrder", "asNo", "售后单号生成", "AS-{YYYYMMDD}-{fixed(4):1000}"),
+            todo_block(
+                "售后待验货待办", "goodsStatus", ["requested", "awaiting_return"], ["inspected", "not_required", "closed"],
+                "待验货售后单：{asNo}", "售后单 {asNo}（类型 {afterSalesType}）等待验货处置。",
+                "/after-sales", "warehouse-keeper",
+            ),
+            op_log_block(),
+        ],
+        caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["asNo"], "calendarDates": ["bizDate"], "audit": audit_rule(),
+            "state": {
+                "field": "goodsStatus", "initial": "requested",
+                "transitions": [
+                    {"from": "requested", "to": "awaiting_return"},
+                    {"from": "requested", "to": "inspected"},
+                    {"from": "awaiting_return", "to": "inspected"},
+                    {"from": "requested", "to": "not_required"},
+                    {"from": "inspected", "to": "closed"},
+                    {"from": "not_required", "to": "closed"},
+                ],
+            },
+            "actions": [
+                {"key": "await-return", "from": "requested", "to": "awaiting_return", "showName": "同意寄回", "description": "进入待寄回状态（不加库存）", "tone": "default", "priority": 80},
+                {
+                    "key": "inspect-goods", "fromStates": ["requested", "awaiting_return"], "to": "inspected",
+                    "timeField": "inspectedAt", "subjectField": "inspectedBy",
+                    "showName": "验货核账", "description": "退货完好入正品/残次隔离，换货内部抵扣，仅退款零库存变更",
+                    "tone": "primary", "priority": 100,
+                    "scriptEffect": script_eff(
+                        "afterSalesOrder.inspectGoods",
+                        ["accountingPeriod", "storePolicy", "afterSaleLine", "salesLine", "inventoryBalance", "warehouse"],
+                        [
+                            {"entity": "afterSalesOrder", "operations": ["update"], "fields": ["goodsStatus", "internalOffsetCents", "refundDueCents"]},
+                            {"entity": "salesLine", "operations": ["update"], "fields": ["returnedQty"]},
+                            {"entity": "inventoryBalance", "operations": ["update"], "fields": ["onHandGood", "reservedQty", "pendingShipQty", "availableQty", "negativeDebtQty", "defectiveQty", "status"]},
+                            {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
+                            {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
+                        ],
+                    ),
+                },
+                {"key": "close", "fromStates": ["inspected", "not_required"], "to": "closed", "timeField": "closedAt", "subjectField": "closedBy", "showName": "完结售后", "description": "关闭售后单", "tone": "default", "priority": 50},
+            ],
+        },
+    ))
+
+    # 28. afterSaleLine (computed lineRefundCents)
+    entities.append(make_entity(
+        "afterSaleLine", "售后退换明细", "拆分 return_in 与 exchange_out 行；lineRefundCents 由服务端自动计算。",
+        [
+            id_field(),
+            field_def("lineKey", "明细键", "string", constraint="req,max=64"),
+            ref_field("afterSalesOrderId", "售后单", "afterSalesOrder", required=True),
+            field_def("direction", "方向", "string", constraint="req,max=32,in=return_in:exchange_out"),
+            ref_field("originSalesLineId", "原销售明细", "salesLine"),
+            ref_field("skuId", "SKU", "skuItem", required=True),
+            field_def("qty", "数量", "int64", constraint="req,min=1"),
+            field_def("unitRefundCents", "退换单价(分)", "int64"),
+            field_def("lineRefundCents", "行退换额(分)", "int64", description="服务端 computed 自动计算"),
+            field_def("inspectCondition", "验货成色", "string", constraint="req,max=32,in=pending:good:defective"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_asl_key", "fields": ["lineKey"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["lineKey"], "audit": audit_rule(),
+            "computed": [
+                {"targetField": "lineRefundCents", "op": "mul", "leftField": "qty", "rightField": "unitRefundCents", "scale": 0}
+            ],
+        },
+    ))
+
+    # 29. paymentVoucher (no inventory access!)
+    entities.append(make_entity(
+        "paymentVoucher", "人工收付款凭证", "货款严格独立（绝不触碰库存）；红冲走反向冲销行严禁删除。",
+        [
+            id_field(),
+            field_def("voucherNo", "凭证号", "string", constraint="req,max=64"),
+            ref_field("storeId", "门店", "store", required=True),
+            ref_field("partyId", "往来方", "party", required=True),
+            field_def("direction", "收付方向", "string", constraint="req,max=32,in=in_receipt:out_payment:refund_out:refund_in"),
+            field_def("channel", "支付渠道", "string", constraint="req,max=32,in=wechat:alipay:bank:cash:balance_offset"),
+            field_def("amountCents", "凭证金额(分)", "int64", constraint="min=0"),
+            field_def("unallocatedCents", "未分配额(分)", "int64"),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            field_def("evidenceUri", "人工凭证图 URI", "string", is_ptr=True, constraint="max=512", lite=False),
+            field_def("externalPayRef", "外部支付流水号(预留 PAY-04)", "string", is_ptr=True, constraint="max=128", lite=False),
+            field_def("status", "状态", "string", constraint="req,max=32,in=draft:confirmed:reversed"),
+            *action_audit_fields([("confirmedAt", "确认时间", "confirmedBy", "确认人"), ("reversedAt", "红冲时间", "reversedBy", "红冲人")]),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_pay_no", "fields": ["voucherNo"]}],
+        blocks=[code_gen_block("paymentVoucher", "voucherNo", "凭证号生成", "PAY-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["voucherNo"], "calendarDates": ["bizDate"], "audit": audit_rule(),
+            "state": {
+                "field": "status", "initial": "draft",
+                "transitions": [{"from": "draft", "to": "confirmed"}, {"from": "confirmed", "to": "reversed"}],
+            },
+            "actions": [
+                {
+                    "key": "confirm", "from": "draft", "to": "confirmed",
+                    "timeField": "confirmedAt", "subjectField": "confirmedBy",
+                    "showName": "确认核销", "description": "确认人工收付款并核销往来单据（不动库存）",
+                    "tone": "primary", "priority": 95,
+                    "scriptEffect": script_eff(
+                        "paymentVoucher.settleOrReverse",
+                        ["accountingPeriod", "arApSettlement", "party", "salesOrder", "purchaseOrder", "afterSalesOrder"],
+                        [
+                            {"entity": "arApSettlement", "operations": ["update"], "fields": ["applied"]},
+                            {"entity": "salesOrder", "operations": ["update"], "fields": ["settledCents"]},
+                            {"entity": "purchaseOrder", "operations": ["update"], "fields": ["settledCents"]},
+                            {"entity": "afterSalesOrder", "operations": ["update"], "fields": ["refundPaidCents", "financeStatus"]},
+                            {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents", "apBalanceCents"]},
+                            {"entity": "paymentVoucher", "operations": ["update"], "fields": ["unallocatedCents"]},
+                        ],
+                    ),
+                },
+                {
+                    "key": "reverse", "from": "confirmed", "to": "reversed",
+                    "timeField": "reversedAt", "subjectField": "reversedBy",
+                    "showName": "红字冲销", "description": "生成反向负数冲销行并恢复原单未结余额（严禁删除）",
+                    "tone": "danger", "priority": 20,
+                    "confirm": {"required": True, "title": "确认红字冲销", "message": "将追加反向负数核销行并恢复原单未结余额，不会删除历史记录。"},
+                    "scriptEffect": script_eff(
+                        "paymentVoucher.settleOrReverse",
+                        ["accountingPeriod", "arApSettlement", "party", "salesOrder", "purchaseOrder", "afterSalesOrder"],
+                        [
+                            {"entity": "arApSettlement", "operations": ["insert"], "fields": ["settlementNo", "voucherId", "targetType", "salesOrderId", "purchaseOrderId", "afterSalesOrderId", "settledCents", "isInternalOffset", "isReversal", "applied", "bizDate", "version"]},
+                            {"entity": "salesOrder", "operations": ["update"], "fields": ["settledCents"]},
+                            {"entity": "purchaseOrder", "operations": ["update"], "fields": ["settledCents"]},
+                            {"entity": "afterSalesOrder", "operations": ["update"], "fields": ["refundPaidCents", "financeStatus"]},
+                            {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents", "apBalanceCents"]},
+                        ],
+                    ),
+                },
+            ],
+        },
+    ))
+
+    # 30. arApSettlement
+    entities.append(make_entity(
+        "arApSettlement", "往来核销明细", "强引用关联销售/采购/售后单据，红冲以负数反向行呈现。",
+        [
+            id_field(),
+            field_def("settlementNo", "核销单号", "string", constraint="req,max=96"),
+            ref_field("voucherId", "收付款凭证", "paymentVoucher", required=True),
+            field_def("targetType", "核销目标类型", "string", constraint="req,max=32,in=opening_balance:purchase_order:sales_order:after_sales"),
+            ref_field("salesOrderId", "销售单", "salesOrder"),
+            ref_field("purchaseOrderId", "采购单", "purchaseOrder"),
+            ref_field("afterSalesOrderId", "售后单", "afterSalesOrder"),
+            field_def("settledCents", "核销金额(分)", "int64"),
+            field_def("isInternalOffset", "内部抵扣", "boolean"),
+            field_def("isReversal", "红冲反向行", "boolean"),
+            field_def("applied", "已过账", "boolean"),
+            field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
+            *audit_fields(),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_stl_no", "fields": ["settlementNo"]}],
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
+            "immutable": ["settlementNo"], "calendarDates": ["bizDate"], "audit": audit_rule(),
+        },
+    ))
+
+    # 31. printSnapshot (appendOnly)
+    entities.append(make_entity(
+        "printSnapshot", "不可变打印快照", "仅在出库等事务提交后签发，补打直接复用历史快照绝不触碰库存。",
+        [
+            id_field(),
+            field_def("snapshotNo", "快照号", "string", constraint="req,max=96"),
+            field_def("refType", "来源类型", "string", constraint="req,max=32,in=shipment:sales_order:receipt_batch"),
+            field_def("refCode", "来源单号", "string", constraint="req,max=96"),
+            field_def("templateType", "模板类型", "string", constraint="req,max=32,in=receipt:tag:shipping_label"),
+            field_def("payloadText", "快照 JSON 载荷", "string", constraint="req,max=4096", lite=False),
+            *audit_fields(include_update=False),
+            version_field(),
+        ],
+        unique=[{"name": "uq_cl_prt_no", "fields": ["snapshotNo"]}],
+        caps=make_caps(query=True, get=True, create=False, update=False, delete=False),
+        write_rules={
+            "apiVersion": "magic.entity-write-rules/v1", "appendOnly": True, "versionField": "version",
+            "immutable": ["snapshotNo"], "audit": audit_rule(include_update=False),
+        },
+    ))
+
+    return entities
+
+
+def build_metadata(entities: list[dict[str, Any]]) -> dict[str, Any]:
+    entity_actions: list[dict[str, str]] = []
+    role_by_ea: dict[tuple[str, str], str] = {}
+    for ent in sorted(entities, key=lambda x: x["name"]):
+        epath = f"{PKG_PATH}/{ent['name']}"
+        for act in sorted(ent.get("writeRules", {}).get("actions", []), key=lambda a: a["key"]):
+            entity_actions.append({"entity": epath, "action": act["key"]})
+            role_by_ea[(ent["name"], act["key"])] = entity_action_role_key(epath, act["key"])
+
+    app_action_key = "audit-ledger-health"
+    app_role = app_action_role_key(app_action_key)
+
+    def pick_roles(pairs: list[tuple[str, str]]) -> list[str]:
+        return [role_by_ea[p] for p in pairs if p in role_by_ea]
+
+    all_action_roles = [role_by_ea[(e["name"], a["key"])] for e in sorted(entities, key=lambda x: x["name"]) for a in sorted(e.get("writeRules", {}).get("actions", []), key=lambda x: x["key"])]
+
+    templates = [
+        {
+            "key": "store-owner",
+            "name": "店主（全权）",
+            "scene": "usage",
+            "subjectType": "account",
+            "roleKeys": ["application-viewer", "application-data-write", "application-data-delete", *all_action_roles, app_role],
+        },
+        {
+            "key": "buyer",
+            "name": "买手",
+            "scene": "usage",
+            "subjectType": "account",
+            "roleKeys": [
+                "application-viewer", "application-data-write",
+                *pick_roles([
+                    ("spuStyle", "archive"), ("spuStyle", "restore"),
+                    ("skuItem", "change-barcode"), ("styleAlias", "confirm"), ("styleAlias", "disable"),
+                    ("purchaseOrder", "confirm"), ("purchaseOrder", "close"), ("purchaseOrder", "cancel"),
+                    ("purchaseLine", "patch-unit-price"),
+                    ("inventoryBalance", "inspect-matrix"),
+                ]),
+            ],
+        },
+        {
+            "key": "retail-sales",
+            "name": "零售销售",
+            "scene": "usage",
+            "subjectType": "account",
+            "roleKeys": [
+                "application-viewer", "application-data-write",
+                *pick_roles([
+                    ("inventoryBalance", "inspect-matrix"),
+                    ("salesOrder", "preview-quote"), ("salesOrder", "park"), ("salesOrder", "confirm"),
+                    ("salesOrder", "complete"), ("salesOrder", "cancel"),
+                    ("afterSalesOrder", "await-return"),
+                ]),
+            ],
+        },
+        {
+            "key": "warehouse-keeper",
+            "name": "仓库与理货",
+            "scene": "usage",
+            "subjectType": "account",
+            "roleKeys": [
+                "application-viewer", "application-data-write",
+                *pick_roles([
+                    ("inventoryBalance", "inspect-matrix"),
+                    ("openingStockBatch", "commit"), ("openingStockBatch", "cancel"),
+                    ("receiptBatch", "allocate"), ("receiptBatch", "close-batch"),
+                    ("shipment", "pack"), ("shipment", "dispatch"), ("shipment", "sign"),
+                    ("afterSalesOrder", "inspect-goods"),
+                ]),
+                app_role,
+            ],
+        },
+        {
+            "key": "finance-auditor",
+            "name": "财务",
+            "scene": "usage",
+            "subjectType": "account",
+            "roleKeys": [
+                "application-viewer", "application-data-write",
+                *pick_roles([
+                    ("paymentVoucher", "confirm"), ("paymentVoucher", "reverse"),
+                    ("afterSalesOrder", "close"), ("purchaseLine", "patch-unit-price"),
+                ]),
+                app_role,
+            ],
+        },
+        {
+            "key": "readonly-auditor",
+            "name": "只读审计员",
+            "scene": "usage",
+            "subjectType": "account",
+            "roleKeys": ["application-viewer"],
+        },
+        {
+            "key": "terminal-ingestor",
+            "name": "终端采集接入（无动作权）",
+            "scene": "usage",
+            "subjectType": "endpoint",
+            "roleKeys": ["application-data-read", "application-data-write"],
+            "builtinRoles": [{"module": "/modules/kernel/runner", "key": "portal-service-invoker"}],
+        },
+        {
+            "key": "observation-ops",
+            "name": "运行观察员",
+            "scene": "operations",
+            "subjectType": "account",
+            "roleKeys": ["application-operation-logs-reader", "application-counters-reader", "application-todos-reader"],
+        },
+    ]
+
+    return {
+        "id": 0,
+        "uuid": APP_UUID,
+        "name": APP_KEY,
+        "showName": APP_SHOW_NAME,
+        "pkgPrefix": PKG_PREFIX,
+        "icon": "",
+        "catalog": "核心业务应用",
+        "version": BUSINESS_VERSION,
+        "email": "",
+        "author": "clearledger",
+        "description": "服装零售与批发兼营核心进销存与账务内核（Phase 1 单一模型应用基线，基于已核实 P-01..P-15 合同）。",
+        "createTime": 0,
+        "updateTime": 0,
+        "runtimeType": "model-driven",
+        "storage": {
+            "required": True,
+            "engine": "postgresql",
+            "slots": [
+                {
+                    "name": "primary",
+                    "required": True,
+                    "isolation": "schema",
+                    "extensions": [],
+                    "estimatedConnections": 32,
+                }
+            ],
+        },
+        "authorization": {
+            "builtinContractDigest": BUILTIN_CONTRACT_DIGEST,
+            "apiVersion": "magic.application-authorization/v1",
+            "dataAccess": [
+                {"operation": "delete"},
+                {"operation": "read"},
+                {"operation": "write"},
+            ],
+            "entityActions": sorted(entity_actions, key=lambda x: (x["entity"], x["action"])),
+            "appActions": [{"action": app_action_key}],
+            "builtinRoles": [{"module": "/modules/kernel/runner", "key": "portal-service-invoker"}],
+            "permissions": [
+                {"key": "builtin-operation-logs.read", "name": "操作日志查看", "permission": 4},
+                {"key": "builtin-counters.read", "name": "指标计数查看", "permission": 4},
+                {"key": "builtin-todos.read", "name": "待办事项查看", "permission": 4},
+            ],
+            "templates": templates,
+        },
+        "actions": [
+            {
+                "key": app_action_key,
+                "showName": "账实健康巡检",
+                "description": "汇总负库存挂账、待补进价、未结收货批与待验售后单数量",
+                "tone": "primary",
+                "priority": 90,
+                "confirm": {
+                    "required": True,
+                    "title": "确认执行账实健康巡检",
+                    "message": "将扫描库存余额、收货批次与售后单状态并输出摘要（只读不改数），是否继续？",
+                },
+                "scriptEffect": script_eff(
+                    "clearLedger.auditLedgerHealth",
+                    ["inventoryBalance", "receiptBatch", "afterSalesOrder"],
+                    [],
+                ),
+            }
+        ],
+    }
+
+
+def make_png(width: int, height: int, rgb: tuple[int, int, int]) -> bytes:
+    def chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+
+def write_assets() -> dict[str, Any]:
+    ASSET_DIR.mkdir(parents=True, exist_ok=True)
+    # Use clean minimal 16x16 valid PNGs and valid minimal baseline JPEGs copied from stdlib-safe bytes
+    # Note: for .jpg assets, reuse neutral solid background JPEGs from reference VMI if present, else valid minimal JPEG.
+    ref_assets = ROOT.parent / "magicplatform" / "apps" / "models" / "vendor-managed-inventory" / "definition" / "assets"
+    files_spec = [
+        ("appearance-canvas", "assets/appearance-canvas.png", "image/png", make_png(16, 16, (239, 245, 250))),
+        ("appearance-screen", "assets/appearance-screen.png", "image/png", make_png(16, 16, (15, 23, 42))),
+    ]
+    for key, rel, mime, default_bytes in [
+        ("appearance-component", "assets/appearance-component.jpg", "image/jpeg", b""),
+        ("appearance-screen-component", "assets/appearance-screen-component.jpg", "image/jpeg", b""),
+    ]:
+        ref_path = ref_assets / Path(rel).name
+        if ref_path.exists():
+            data = ref_path.read_bytes()
+        else:
+            # Minimal valid 1x1 JPEG
+            data = bytes.fromhex(
+                "ffd8ffe000104a46494600010101004800480000ffdb004300"
+                "0302020302020303030304030304050805050404050a070706080c0a0c0c0b0a0b0b0d0e12100d0e110e0b0b1016101113141515150c0f171816141812141514"
+                "ffc0000b080001000101011100ffc40014000100000000000000000000000000000009ffc40014100100000000000000000000000000000000ffda0008010100003f00d2cf20ffd9"
+            )
+        files_spec.append((key, rel, mime, data))
+
+    entries = []
+    for key, rel, mime, data in sorted(files_spec, key=lambda x: x[0]):
+        out = DEF_DIR / rel
+        out.write_bytes(data)
+        entries.append({
+            "key": key,
+            "path": rel,
+            "purpose": "page-image",
+            "mime": mime,
+            "size": len(data),
+            "digest": sha256_bytes(data),
+        })
+    idx = {"schemaVersion": "magic.application-assets/v1", "files": entries}
+    (ASSET_DIR / "index.json").write_text(pretty_json(idx), encoding="utf-8")
+    return idx
+
+
+def ev_field_type(tname: str) -> str:
+    if tname == "int64":
+        return "integer"
+    if tname == "float64":
+        return "number"
+    if tname == "boolean":
+        return "boolean"
+    if tname == "datetime":
+        return "datetime"
+    if tname == "string":
+        return "string"
+    return "object"
+
+
+def ev_widget(f: dict[str, Any]) -> str:
+    tname = f["type"]["name"]
+    c = f["spec"]["constraint"]
+    if tname not in ("string", "int64", "float64", "boolean", "datetime"):
+        return "relation-select"
+    if tname == "boolean":
+        return "switch"
+    if tname == "datetime":
+        return "datetime"
+    if tname in ("int64", "float64"):
+        return "number"
+    if "in=" in c:
+        return "select"
+    return "input"
+
+
+def build_entity_view(ent: dict[str, Any]) -> dict[str, Any]:
+    name = ent["name"]
+    caps = {c["key"]: c["enabled"] for c in ent["serviceExpose"]["capabilities"]}
+    wr = ent.get("writeRules", {})
+    audit_set = set((wr.get("audit") or {}).values())
+    computed_set = {c["targetField"] for c in wr.get("computed", [])}
+    immutable_set = set(wr.get("immutable", []))
+    state_field = (wr.get("state") or {}).get("field")
+    action_fields = set()
+    for a in wr.get("actions", []):
+        for k in ("timeField", "subjectField"):
+            if a.get(k):
+                action_fields.add(a[k])
+    codegen_set = {b["stageInfo"]["functions"]["insert"]["bindField"] for b in ent.get("blockInfo", []) if b["key"] == "codeGenerator"}
+
+    fields_view = []
+    list_cols = []
+    form_fields = []
+    detail_fields = []
+    for idx, f in enumerate(ent["fields"], start=1):
+        fn = f["name"]
+        is_ro = (
+            fn in ("id", "version")
+            or fn in audit_set
+            or fn in computed_set
+            or fn in action_fields
+            or fn in codegen_set
+            or (fn == state_field and bool(wr.get("actions")))
+            or wr.get("appendOnly", False)
+        )
+        hide_create = fn in ("id", "version") or fn in audit_set or fn in computed_set or fn in action_fields or fn in codegen_set or (fn == state_field and bool(wr.get("actions")))
+        hide_update = fn in ("id", "version") or fn in audit_set or fn in computed_set or fn in action_fields or fn in immutable_set or fn in codegen_set or (fn == state_field and bool(wr.get("actions")))
+        detail_fields.append(fn)
+        if not hide_create and not f["spec"]["primaryKey"] and fn not in ("version",):
+            form_fields.append(fn)
+        if fn not in ("id", "version") and fn not in audit_set and "lite" in f["spec"]["viewDeclare"] and len(list_cols) < 8:
+            list_cols.append(fn)
+        fields_view.append({
+            "name": fn,
+            "showName": f["showName"],
+            "description": f["description"],
+            "type": ev_field_type(f["type"]["name"]),
+            "required": "req" in f["spec"]["constraint"].split(",") and not is_ro,
+            "readonly": is_ro,
+            "searchable": f["type"]["name"] == "string" and fn not in audit_set and "lite" in f["spec"]["viewDeclare"],
+            "sortable": f["type"]["name"] in ("int64", "string", "datetime") and fn not in audit_set,
+            "order": idx,
+            "span": 12,
+            "hiddenInList": fn in ("id",) or fn in audit_set,
+            "hiddenInCreate": hide_create,
+            "hiddenInUpdate": hide_update,
+            "widget": ev_widget(f),
+        })
+
+    return {
+        "entity": {"name": name, "showName": ent["showName"], "pkgPath": PKG_PATH, "primaryKey": "id"},
+        "entry": {"visible": True, "kind": "core", "title": ent["showName"]},
+        "capabilities": caps,
+        "list": {"layout": "table", "defaultPageSize": 20, "columns": list_cols, "filters": [], "actions": []},
+        "detail": {"sections": [{"key": "record", "title": ent["showName"], "fields": detail_fields}]},
+        "form": {"sections": [{"key": "record", "title": ent["showName"], "fields": form_fields}]},
+        "fields": fields_view,
+    }
+
+
+def cents_presentation(fields: list[tuple[str, str]]) -> dict[str, Any]:
+    return {
+        "fields": [
+            {"field": fn, "label": label, "scale": 100, "precision": 2, "unit": "元"}
+            for fn, label in fields
+        ]
+    }
+
+
+def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
+    ent_map = {e["name"]: e for e in entities}
+
+    def ent_fields(name: str, subset: list[str] | None = None) -> list[str]:
+        all_f = [f["name"] for f in ent_map[name]["fields"]]
+        if subset is None:
+            return all_f
+        return [f for f in subset if f in all_f]
+
+    def list_ds(key: str, entity: str, fields: list[str], filters: list[dict[str, Any]] | None = None, max_ps: int = 100) -> dict[str, Any]:
+        ds: dict[str, Any] = {
+            "key": key,
+            "entity": f"{PKG_PATH}/{entity}",
+            "mode": "list",
+            "fields": fields,
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation",
+            "pagination": {"mode": "cursor", "defaultPageSize": 20, "maxPageSize": max_ps},
+            "orderBy": [{"field": "id", "direction": "asc"}],
+        }
+        if filters:
+            ds["filters"] = filters
+        return ds
+
+    def detail_ds(key: str, entity: str, fields: list[str]) -> dict[str, Any]:
+        return {
+            "key": key,
+            "entity": f"{PKG_PATH}/{entity}",
+            "mode": "detail",
+            "fields": fields,
+            "record": {"idField": "id", "parameter": "id"},
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation",
+            "pagination": None,
+        }
+
+    def options_ds(key: str, entity: str, fields: list[str]) -> dict[str, Any]:
+        return {
+            "key": key,
+            "entity": f"{PKG_PATH}/{entity}",
+            "mode": "options",
+            "fields": fields,
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation",
+            "pagination": {"mode": "cursor", "defaultPageSize": 20, "maxPageSize": 50},
+            "orderBy": [{"field": "id", "direction": "asc"}],
+        }
+
+    data_sources = [
+        # Aggregates & Groups for overview / screen / boards
+        {
+            "key": "A-inventory", "entity": f"{PKG_PATH}/inventoryBalance", "mode": "aggregate",
+            "fields": ["id", "onHandGood", "availableQty", "negativeDebtQty", "status"],
+            "metrics": [
+                {"key": "skuBalanceCount", "operation": "count"},
+                {"key": "onHandSum", "operation": "sum", "field": "onHandGood"},
+                {"key": "availableSum", "operation": "sum", "field": "availableQty"},
+                {"key": "negativeDebtSum", "operation": "sum", "field": "negativeDebtQty"},
+            ],
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        {
+            "key": "A-sales", "entity": f"{PKG_PATH}/salesOrder", "mode": "aggregate",
+            "fields": ["id", "grossAmountCents", "settledCents", "status"],
+            "metrics": [
+                {"key": "salesCount", "operation": "count"},
+                {"key": "salesGrossSum", "operation": "sum", "field": "grossAmountCents"},
+                {"key": "salesSettledSum", "operation": "sum", "field": "settledCents"},
+            ],
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        {
+            "key": "A-purchases", "entity": f"{PKG_PATH}/purchaseOrder", "mode": "aggregate",
+            "fields": ["id", "totalAmountCents", "settledCents", "status"],
+            "metrics": [
+                {"key": "poCount", "operation": "count"},
+                {"key": "poTotalSum", "operation": "sum", "field": "totalAmountCents"},
+            ],
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        {
+            "key": "G-sales-status", "entity": f"{PKG_PATH}/salesOrder", "mode": "group",
+            "fields": ["id", "status"], "groupBy": ["status"], "maxGroups": 20,
+            "metrics": [{"key": "count", "operation": "count"}],
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        {
+            "key": "G-po-status", "entity": f"{PKG_PATH}/purchaseOrder", "mode": "group",
+            "fields": ["id", "status"], "groupBy": ["status"], "maxGroups": 20,
+            "metrics": [{"key": "count", "operation": "count"}],
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        {
+            "key": "G-as-status", "entity": f"{PKG_PATH}/afterSalesOrder", "mode": "group",
+            "fields": ["id", "goodsStatus"], "groupBy": ["goodsStatus"], "maxGroups": 20,
+            "metrics": [{"key": "count", "operation": "count"}],
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        # List, Detail, Options sources
+        list_ds("R-store", "store", ["id", "storeCode", "name", "storeType", "status", "version"]),
+        list_ds("R-warehouse", "warehouse", ["id", "warehouseCode", "name", "ledgerSeq", "status", "version"]),
+        list_ds("R-storePolicy", "storePolicy", ["id", "policyKey", "storeId", "allowNegativeStock", "costMethod", "delayedPriceStrategy", "preferMemoryPrice", "enableDailyClosing", "version"]),
+        list_ds("R-accountingPeriod", "accountingPeriod", ["id", "periodKey", "storeId", "lockBeforeDate", "status", "version"]),
+        list_ds("R-spuStyle", "spuStyle", ["id", "styleCode", "name", "category", "season", "status", "version"]),
+        list_ds("R-skuItem", "skuItem", ["id", "skuCode", "spuId", "colorName", "sizeSystem", "sizeRaw", "barcode", "status", "version"]),
+        list_ds("R-priceBook", "priceBook", ["id", "priceKey", "storeId", "skuId", "priceTier", "amountCents", "minPackQty", "status", "version"]),
+        list_ds("R-party", "party", ["id", "partyCode", "partyType", "name", "phone", "priceTier", "arBalanceCents", "apBalanceCents", "status", "version"]),
+        list_ds("R-inventoryBalance", "inventoryBalance", ["id", "balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "purchaseInTransit", "defectiveQty", "negativeDebtQty", "costStatus", "status", "version"]),
+        list_ds("R-inventoryLedger", "inventoryLedger", ["id", "ledgerNo", "warehouseId", "skuId", "bucket", "deltaQty", "balanceAfter", "refType", "refCode", "bizDate", "version"]),
+        list_ds("R-openingStockBatch", "openingStockBatch", ["id", "batchNo", "storeId", "warehouseId", "bizDate", "status", "version"]),
+        list_ds("R-openingStockLine", "openingStockLine", ["id", "lineKey", "batchId", "skuId", "binCode", "qty", "unitCostCents", "version"]),
+        list_ds("R-purchaseOrder", "purchaseOrder", ["id", "poNo", "storeId", "warehouseId", "supplierId", "orderType", "bizDate", "totalAmountCents", "settledCents", "status", "version"]),
+        list_ds("R-purchaseLine", "purchaseLine", ["id", "lineKey", "purchaseOrderId", "lineMode", "skuId", "orderedQty", "receivedQty", "unitPriceCents", "lineAmountCents", "costStatus", "version"]),
+        list_ds("R-receiptBatch", "receiptBatch", ["id", "batchNo", "purchaseOrderId", "storeId", "warehouseId", "actualArrivedQty", "bizDate", "status", "version"]),
+        list_ds("R-receiptAllocation", "receiptAllocation", ["id", "allocKey", "receiptBatchId", "skuId", "allocStatus", "qty", "unitCostCents", "stockedApplied", "version"]),
+        list_ds("R-skuCostLedger", "skuCostLedger", ["id", "entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate", "version"]),
+        list_ds("R-salesOrder", "salesOrder", ["id", "soNo", "storeId", "warehouseId", "customerId", "bizDate", "grossAmountCents", "headerDiscountCents", "settledCents", "status", "version"]),
+        list_ds("R-salesLine", "salesLine", ["id", "lineKey", "salesOrderId", "skuId", "qty", "shippedQty", "cancelledQty", "returnedQty", "dealPriceCents", "lineSubtotalCents", "allocatedNetCents", "negativeStockFlag", "version"]),
+        list_ds("R-shipment", "shipment", ["id", "shipmentNo", "storeId", "warehouseId", "carrier", "trackingNo", "bizDate", "status", "version"]),
+        list_ds("R-afterSalesOrder", "afterSalesOrder", ["id", "asNo", "storeId", "warehouseId", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents", "version"]),
+        list_ds("R-afterSaleLine", "afterSaleLine", ["id", "lineKey", "afterSalesOrderId", "direction", "skuId", "qty", "unitRefundCents", "lineRefundCents", "inspectCondition", "version"]),
+        list_ds("R-paymentVoucher", "paymentVoucher", ["id", "voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "status", "version"]),
+        list_ds("R-arApSettlement", "arApSettlement", ["id", "settlementNo", "voucherId", "targetType", "settledCents", "isInternalOffset", "isReversal", "applied", "bizDate", "version"]),
+        list_ds("R-printSnapshot", "printSnapshot", ["id", "snapshotNo", "refType", "refCode", "templateType", "version"]),
+        # Details
+        detail_ds("D-salesOrder", "salesOrder", ["id", "soNo", "storeId", "warehouseId", "customerId", "orderSource", "splitShipPolicy", "bizDate", "grossAmountCents", "headerDiscountCents", "settledCents", "shipContactName", "shipPhone", "shipFullAddress", "status", "version"]),
+        detail_ds("D-purchaseOrder", "purchaseOrder", ["id", "poNo", "storeId", "warehouseId", "supplierId", "orderType", "paymentTerms", "bizDate", "totalAmountCents", "settledCents", "status", "version"]),
+        detail_ds("D-receiptBatch", "receiptBatch", ["id", "batchNo", "purchaseOrderId", "storeId", "warehouseId", "actualArrivedQty", "bizDate", "status", "version"]),
+        detail_ds("D-afterSalesOrder", "afterSalesOrder", ["id", "asNo", "storeId", "warehouseId", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents", "version"]),
+        detail_ds("D-paymentVoucher", "paymentVoucher", ["id", "voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "status", "version"]),
+        detail_ds("D-spuStyle", "spuStyle", ["id", "styleCode", "name", "category", "season", "fabric", "collar", "silhouette", "status", "version"]),
+        # Options for forms
+        options_ds("O-store", "store", ["id", "name", "storeCode"]),
+        options_ds("O-warehouse", "warehouse", ["id", "name", "warehouseCode"]),
+        options_ds("O-spuStyle", "spuStyle", ["id", "name", "styleCode"]),
+        options_ds("O-skuItem", "skuItem", ["id", "skuCode", "colorName", "sizeRaw"]),
+        options_ds("O-party", "party", ["id", "name", "partyCode"]),
+    ]
+
+    def simple_table_page(key: str, title: str, entity: str, ds: str, cols: list[str], acts: list[str] | None = None, detail_page: str | None = None, create_page: str | None = None, toolbar: list[str] | None = None, pres: dict[str, Any] | None = None) -> dict[str, Any]:
+        props: dict[str, Any] = {"entity": f"{PKG_PATH}/{entity}", "columns": cols}
+        if acts:
+            props["actions"] = acts
+        if detail_page:
+            props["detailPage"] = detail_page
+        if create_page:
+            props["createPage"] = create_page
+        comp: dict[str, Any] = {
+            "key": f"{key}-table",
+            "type": "entity-table",
+            "dataSources": [ds],
+            "layout": {"order": 1, "span": 24},
+            "properties": props,
+        }
+        if pres:
+            comp["presentation"] = pres
+        pg: dict[str, Any] = {
+            "key": key, "title": title, "routes": [f"/{key}"], "navigation": True,
+            "layout": {"type": "responsive-grid", "columns": 24, "gap": 16},
+            "routeParameters": [], "components": [comp], "description": title,
+        }
+        if toolbar:
+            pg["toolbarActions"] = toolbar
+        return pg
+
+    def detail_page(key: str, title: str, entity: str, ds: str, fields: list[str], acts: list[str], related: list[tuple[str, str, str, str]], pres: dict[str, Any] | None = None) -> dict[str, Any]:
+        summary: dict[str, Any] = {
+            "key": f"{key}-summary", "type": "entity-summary", "dataSources": [ds],
+            "parameters": {"id": {"from": "route", "name": "id"}},
+            "layout": {"order": 1, "span": 24},
+            "properties": {"entity": f"{PKG_PATH}/{entity}", "fields": fields, "actions": acts},
+        }
+        if pres:
+            summary["presentation"] = pres
+        comps: list[dict[str, Any]] = [summary]
+        for idx, (rk, rds, rent, rrel) in enumerate(related, start=2):
+            comps.append({
+                "key": rk, "type": "related-records", "dataSources": [rds],
+                "parameters": {"id": {"from": "route", "name": "id"}},
+                "layout": {"order": idx, "span": 24},
+                "properties": {"entity": f"{PKG_PATH}/{rent}", "relationField": rrel},
+            })
+        return {
+            "key": key, "title": title, "routes": [f"/{key}/:id"], "navigation": False,
+            "layout": {"type": "summary-and-tabs", "columns": 24, "gap": 16},
+            "routeParameters": ["id"], "components": comps, "description": title,
+        }
+
+    def form_page(key: str, title: str, entity: str, ds_list: list[str], sections: list[dict[str, Any]], cascades: list[dict[str, Any]] | None = None, pres: dict[str, Any] | None = None) -> dict[str, Any]:
+        props: dict[str, Any] = {
+            "entity": f"{PKG_PATH}/{entity}",
+            "submitWritableFieldsOnly": True,
+            "sections": sections,
+            "readonlyFields": ["version"],
+        }
+        if cascades:
+            props["optionCascades"] = cascades
+        comp: dict[str, Any] = {
+            "key": f"{key}-form", "type": "entity-form", "dataSources": ds_list,
+            "layout": {"order": 1, "span": 24}, "properties": props,
+        }
+        if pres:
+            comp["presentation"] = pres
+        return {
+            "key": key, "title": title, "routes": [f"/{key}"], "navigation": False,
+            "layout": {"type": "grouped-form", "columns": 24, "gap": 16},
+            "routeParameters": [], "components": [comp], "description": title,
+        }
+
+    pages = [
+        # Overview
+        {
+            "key": "overview", "title": "清账总览", "routes": ["/overview"], "navigation": True,
+            "layout": {"type": "responsive-grid", "columns": 24, "gap": 16}, "routeParameters": [],
+            "appearance": {"background": {"color": "#EFF5FA", "image": {"mode": "asset", "assetKey": "appearance-canvas"}}},
+            "presentationDefaults": {"background": {"color": "#FFFFFFE6"}, "borderWidth": 1},
+            "toolbarActions": ["audit-ledger-health"],
+            "components": [
+                {
+                    "key": "overview-inventory", "type": "metric-group", "dataSources": ["A-inventory"],
+                    "layout": {"order": 1, "span": 8},
+                    "presentation": {
+                        "frame": {"title": "多态库存概览", "showTitle": True, "borderWidth": 1},
+                        "metrics": {
+                            "itemLabels": {"skuBalanceCount": "SKU 余额条目", "onHandSum": "正品实存合计", "availableSum": "可用库存合计", "negativeDebtSum": "负库存挂账合计"},
+                            "itemUnits": {"skuBalanceCount": "条", "onHandSum": "件", "availableSum": "件", "negativeDebtSum": "件"},
+                            "itemTones": {"skuBalanceCount": "primary", "onHandSum": "success", "availableSum": "primary", "negativeDebtSum": "danger"},
+                        },
+                    },
+                    "properties": {"metrics": ["skuBalanceCount", "onHandSum", "availableSum", "negativeDebtSum"]},
+                },
+                {
+                    "key": "overview-sales", "type": "metric-group", "dataSources": ["A-sales"],
+                    "layout": {"order": 2, "span": 8},
+                    "presentation": {
+                        "frame": {"title": "销售汇总", "showTitle": True, "borderWidth": 1},
+                        "metrics": {
+                            "itemLabels": {"salesCount": "销售单总数", "salesGrossSum": "折前总额(分)", "salesSettledSum": "已核销(分)"},
+                            "itemUnits": {"salesCount": "单", "salesGrossSum": "分", "salesSettledSum": "分"},
+                            "itemTones": {"salesCount": "primary", "salesGrossSum": "success", "salesSettledSum": "primary"},
+                        },
+                    },
+                    "properties": {"metrics": ["salesCount", "salesGrossSum", "salesSettledSum"]},
+                },
+                {
+                    "key": "overview-po", "type": "metric-group", "dataSources": ["A-purchases"],
+                    "layout": {"order": 3, "span": 8},
+                    "presentation": {
+                        "frame": {"title": "采购汇总", "showTitle": True, "borderWidth": 1},
+                        "metrics": {
+                            "itemLabels": {"poCount": "采购单总数", "poTotalSum": "采购总额(分)"},
+                            "itemUnits": {"poCount": "单", "poTotalSum": "分"},
+                            "itemTones": {"poCount": "primary", "poTotalSum": "warning"},
+                        },
+                    },
+                    "properties": {"metrics": ["poCount", "poTotalSum"]},
+                },
+                {
+                    "key": "overview-sales-dist", "type": "distribution-chart", "dataSources": ["G-sales-status"],
+                    "layout": {"order": 4, "span": 12},
+                    "presentation": {"frame": {"title": "销售订单状态分布", "showTitle": True, "borderWidth": 1}},
+                    "properties": {"dimensionField": "status", "metric": "count"},
+                },
+                {
+                    "key": "overview-po-dist", "type": "distribution-chart", "dataSources": ["G-po-status"],
+                    "layout": {"order": 5, "span": 12},
+                    "presentation": {"frame": {"title": "采购订单状态分布", "showTitle": True, "borderWidth": 1}},
+                    "properties": {"dimensionField": "status", "metric": "count"},
+                },
+                {
+                    "key": "overview-todos", "type": "instance-todos", "dataSources": [],
+                    "layout": {"order": 6, "span": 12},
+                    "properties": {"title": "待分款 / 待验货 / 负库存待办", "defaultStatus": "pending", "pageSize": 20},
+                },
+                {
+                    "key": "overview-audit-logs", "type": "record-audit-log", "dataSources": [],
+                    "layout": {"order": 7, "span": 12},
+                    "properties": {"title": "最近账务操作日志", "pageSize": 20},
+                },
+            ],
+            "description": "清账核心进销存总览工作台",
+        },
+        # 1920x1080 dark screen
+        {
+            "key": "screen", "title": "经营监控大屏", "routes": ["/screen"], "navigation": True,
+            "layout": {"type": "screen", "columns": 24, "gap": 16, "width": 1920, "height": 1080, "scaleMode": "proportional-fit", "theme": "dark", "narrowMode": "flow"},
+            "routeParameters": [],
+            "appearance": {"background": {"color": "#0F172A", "image": {"mode": "asset", "assetKey": "appearance-screen"}}},
+            "presentationDefaults": {"background": {"color": "#1E293BE6"}, "borderWidth": 1},
+            "components": [
+                {
+                    "key": "screen-inv", "type": "metric-group", "dataSources": ["A-inventory"],
+                    "layout": {"order": 1, "span": 12},
+                    "presentation": {"frame": {"title": "全仓库存态势", "showTitle": True, "borderWidth": 1}},
+                    "properties": {"metrics": ["onHandSum", "availableSum", "negativeDebtSum"]},
+                },
+                {
+                    "key": "screen-as-dist", "type": "distribution-chart", "dataSources": ["G-as-status"],
+                    "layout": {"order": 2, "span": 12},
+                    "presentation": {"frame": {"title": "售后货态分布", "showTitle": True, "borderWidth": 1}},
+                    "properties": {"dimensionField": "goodsStatus", "metric": "count"},
+                },
+            ],
+            "description": "1920x1080 深色经营大屏",
+        },
+        # Catalog & Prices
+        simple_table_page("styles", "款档案", "spuStyle", "R-spuStyle", ["styleCode", "name", "category", "season", "status"], ["spuStyle.archive", "spuStyle.restore"], detail_page="style-detail"),
+        detail_page("style-detail", "款详情", "spuStyle", "D-spuStyle", ["styleCode", "name", "category", "season", "fabric", "collar", "silhouette", "status"], ["spuStyle.archive", "spuStyle.restore"], [("related-skus", "R-skuItem", "skuItem", "spuId")]),
+        simple_table_page("skus", "色码 SKU", "skuItem", "R-skuItem", ["skuCode", "spuId", "colorName", "sizeSystem", "sizeRaw", "barcode", "status"], ["skuItem.change-barcode"]),
+        simple_table_page("prices", "批零价目表", "priceBook", "R-priceBook", ["priceKey", "storeId", "skuId", "priceTier", "amountCents", "minPackQty", "status"], pres=cents_presentation([("amountCents", "价格")])),
+        # Parties
+        simple_table_page("parties", "往来方档案", "party", "R-party", ["partyCode", "partyType", "name", "phone", "priceTier", "arBalanceCents", "apBalanceCents", "status"], ["party.disable", "party.enable"], pres=cents_presentation([("arBalanceCents", "应收余额"), ("apBalanceCents", "应付余额")])),
+        # Inventory & Opening & Org
+        simple_table_page("stores", "门店与仓库", "store", "R-store", ["storeCode", "name", "storeType", "status"]),
+        simple_table_page("warehouses", "实体仓库", "warehouse", "R-warehouse", ["warehouseCode", "name", "ledgerSeq", "status"]),
+        simple_table_page("policies", "门店策略与账期", "storePolicy", "R-storePolicy", ["policyKey", "storeId", "allowNegativeStock", "costMethod", "delayedPriceStrategy", "preferMemoryPrice", "enableDailyClosing"]),
+        simple_table_page("periods", "财务锁账期", "accountingPeriod", "R-accountingPeriod", ["periodKey", "storeId", "lockBeforeDate", "status"], ["accountingPeriod.lock", "accountingPeriod.unlock"]),
+        simple_table_page("inventory", "11 维库存余额", "inventoryBalance", "R-inventoryBalance", ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "defectiveQty", "negativeDebtQty", "costStatus", "status"], ["inventoryBalance.inspect-matrix"], toolbar=["audit-ledger-health"]),
+        simple_table_page("ledgers", "不可变库存流水", "inventoryLedger", "R-inventoryLedger", ["ledgerNo", "warehouseId", "skuId", "bucket", "deltaQty", "balanceAfter", "refType", "refCode", "bizDate"]),
+        simple_table_page("opening", "期初建账", "openingStockBatch", "R-openingStockBatch", ["batchNo", "storeId", "warehouseId", "bizDate", "status"], ["openingStockBatch.commit", "openingStockBatch.cancel"]),
+        # Purchase & Receipt & Cost
+        {
+            "key": "purchases", "title": "采购订单看板", "routes": ["/purchases"], "navigation": True,
+            "layout": {"type": "table-and-kanban", "columns": 24, "gap": 16}, "routeParameters": [],
+            "components": [
+                {
+                    "key": "po-board", "type": "grouped-board", "dataSources": ["R-purchaseOrder", "G-po-status"],
+                    "layout": {"order": 1, "span": 24},
+                    "properties": {
+                        "groupField": "status", "groups": ["draft", "confirmed", "closed", "cancelled"],
+                        "independentCursorPerGroup": True, "dragToUpdate": False,
+                        "actions": ["purchaseOrder.confirm", "purchaseOrder.close", "purchaseOrder.cancel"],
+                        "detailPage": "po-detail",
+                    },
+                    "presentation": {
+                        "board": {
+                            "columns": 4, "minWidth": 220, "itemView": "cards",
+                            "cardTitleField": "poNo", "cardFields": ["supplierId", "totalAmountCents", "settledCents"],
+                            "groupLabels": {"draft": "草稿", "confirmed": "已确认", "closed": "已结单", "cancelled": "已取消"},
+                            "hideEmptyGroups": False,
+                        }
+                    },
+                }
+            ],
+            "description": "采购订单状态看板",
+        },
+        detail_page("po-detail", "采购单详情", "purchaseOrder", "D-purchaseOrder", ["poNo", "storeId", "warehouseId", "supplierId", "orderType", "bizDate", "totalAmountCents", "settledCents", "status"], ["purchaseOrder.confirm", "purchaseOrder.close", "purchaseOrder.cancel"], [("related-po-lines", "R-purchaseLine", "purchaseLine", "purchaseOrderId")], cents_presentation([("totalAmountCents", "确认总额"), ("settledCents", "已核销")])),
+        simple_table_page("purchase-lines", "采购明细与补价", "purchaseLine", "R-purchaseLine", ["lineKey", "purchaseOrderId", "lineMode", "skuId", "orderedQty", "receivedQty", "unitPriceCents", "costStatus"], ["purchaseLine.patch-unit-price"], pres=cents_presentation([("unitPriceCents", "进价")])),
+        simple_table_page("receipts", "收货整批分款", "receiptBatch", "R-receiptBatch", ["batchNo", "purchaseOrderId", "storeId", "warehouseId", "actualArrivedQty", "bizDate", "status"], ["receiptBatch.allocate", "receiptBatch.close-batch"], detail_page="receipt-detail"),
+        detail_page("receipt-detail", "收货批次详情", "receiptBatch", "D-receiptBatch", ["batchNo", "purchaseOrderId", "storeId", "warehouseId", "actualArrivedQty", "bizDate", "status"], ["receiptBatch.allocate", "receiptBatch.close-batch"], [("related-allocs", "R-receiptAllocation", "receiptAllocation", "receiptBatchId")]),
+        simple_table_page("costs", "SKU 成本台账", "skuCostLedger", "R-skuCostLedger", ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"], pres=cents_presentation([("unitCostCents", "批次单价"), ("movingAvgCostCents", "移动加权价"), ("adjustmentDeltaCents", "差异调整额")])),
+        # Sales & Shipments & After-sales & Payments
+        {
+            "key": "sales", "title": "销售订单看板", "routes": ["/sales"], "navigation": True,
+            "layout": {"type": "table-and-kanban", "columns": 24, "gap": 16}, "routeParameters": [],
+            "components": [
+                {
+                    "key": "so-board", "type": "grouped-board", "dataSources": ["R-salesOrder", "G-sales-status"],
+                    "layout": {"order": 1, "span": 24},
+                    "properties": {
+                        "groupField": "status", "groups": ["draft", "parked", "confirmed", "partial_shipped", "shipped", "completed", "cancelled"],
+                        "independentCursorPerGroup": True, "dragToUpdate": False,
+                        "actions": ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.complete", "salesOrder.cancel"],
+                        "detailPage": "so-detail", "createPage": "so-create",
+                    },
+                    "presentation": {
+                        "board": {
+                            "columns": 4, "minWidth": 220, "itemView": "cards",
+                            "cardTitleField": "soNo", "cardFields": ["customerId", "grossAmountCents", "settledCents"],
+                            "groupLabels": {"draft": "草稿", "parked": "挂单", "confirmed": "已占货", "partial_shipped": "部分发货", "shipped": "已发货", "completed": "已完结", "cancelled": "已取消"},
+                            "hideEmptyGroups": False,
+                        }
+                    },
+                }
+            ],
+            "description": "销售订单状态看板",
+        },
+        detail_page("so-detail", "销售单详情", "salesOrder", "D-salesOrder", ["soNo", "storeId", "warehouseId", "customerId", "bizDate", "grossAmountCents", "headerDiscountCents", "settledCents", "shipContactName", "shipFullAddress", "status"], ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.complete", "salesOrder.cancel"], [("related-so-lines", "R-salesLine", "salesLine", "salesOrderId")], cents_presentation([("grossAmountCents", "折前总额"), ("headerDiscountCents", "整单优惠"), ("settledCents", "已核销")])),
+        form_page("so-create", "新建销售单", "salesOrder", ["O-store", "O-warehouse", "O-party"], [{"title": "基本与地址快照", "fields": ["storeId", "warehouseId", "customerId", "orderSource", "splitShipPolicy", "bizDate", "headerDiscountCents", "shipContactName", "shipPhone", "shipFullAddress", "shipNote"]}], pres=cents_presentation([("headerDiscountCents", "整单优惠")])),
+        simple_table_page("shipments", "出库包裹", "shipment", "R-shipment", ["shipmentNo", "storeId", "warehouseId", "carrier", "trackingNo", "bizDate", "status"], ["shipment.pack", "shipment.dispatch", "shipment.sign"]),
+        simple_table_page("after-sales", "售后退换", "afterSalesOrder", "R-afterSalesOrder", ["asNo", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents"], ["afterSalesOrder.await-return", "afterSalesOrder.inspect-goods", "afterSalesOrder.close"], detail_page="as-detail", pres=cents_presentation([("internalOffsetCents", "换货抵扣"), ("refundDueCents", "应退净额"), ("refundPaidCents", "实退金额")])),
+        detail_page("as-detail", "售后单详情", "afterSalesOrder", "D-afterSalesOrder", ["asNo", "storeId", "warehouseId", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents"], ["afterSalesOrder.await-return", "afterSalesOrder.inspect-goods", "afterSalesOrder.close"], [("related-as-lines", "R-afterSaleLine", "afterSaleLine", "afterSalesOrderId")], cents_presentation([("internalOffsetCents", "换货抵扣"), ("refundDueCents", "应退净额"), ("refundPaidCents", "实退金额")])),
+        simple_table_page("payments", "收付款凭证", "paymentVoucher", "R-paymentVoucher", ["voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "status"], ["paymentVoucher.confirm", "paymentVoucher.reverse"], detail_page="pay-detail", pres=cents_presentation([("amountCents", "凭证金额"), ("unallocatedCents", "未分配额")])),
+        detail_page("pay-detail", "收付款凭证详情", "paymentVoucher", "D-paymentVoucher", ["voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "status"], ["paymentVoucher.confirm", "paymentVoucher.reverse"], [("related-settlements", "R-arApSettlement", "arApSettlement", "voucherId")], cents_presentation([("amountCents", "凭证金额"), ("unallocatedCents", "未分配额")])),
+        simple_table_page("print-snapshots", "打印快照记录", "printSnapshot", "R-printSnapshot", ["snapshotNo", "refType", "refCode", "templateType"]),
+    ]
+
+    navigation = [
+        {"group": "运营总览", "children": ["overview", "screen"]},
+        {"group": "组织与策略", "children": ["stores", "warehouses", "policies", "periods"]},
+        {"group": "商品与价目", "children": ["styles", "skus", "prices"]},
+        {"group": "往来方档案", "children": ["parties"]},
+        {"group": "库存与期初", "children": ["inventory", "ledgers", "opening"]},
+        {"group": "采购与分款", "children": ["purchases", "purchase-lines", "receipts", "costs"]},
+        {"group": "销售售后与资金", "children": ["sales", "shipments", "after-sales", "payments", "print-snapshots"]},
+    ]
+
+    actions_map: dict[str, list[str]] = {}
+    for ent in entities:
+        wr_acts = [a["key"] for a in ent.get("writeRules", {}).get("actions", [])]
+        caps = {c["key"]: c["enabled"] for c in ent["serviceExpose"]["capabilities"]}
+        lst = []
+        for c in ("create", "update", "delete"):
+            if caps.get(c):
+                lst.append(c)
+        lst.extend(wr_acts)
+        if lst:
+            actions_map[ent["name"]] = lst
+
+    return {
+        "schemaVersion": "magic.application-ui/v1",
+        "applicationKey": APP_KEY,
+        "applicationUuid": APP_UUID,
+        "modelRevision": MODEL_REVISION,
+        "navigationMode": "tree",
+        "defaultPage": "overview",
+        "navigation": navigation,
+        "pages": pages,
+        "dataSources": data_sources,
+        "entityViews": {f"{PKG_PATH}/{e['name']}": build_entity_view(e) for e in entities},
+        "statistics": {},
+        "limits": {
+            "defaultPageSize": 20,
+            "maxPageSize": 100,
+            "maxTrendDays": 31,
+            "maxHourlyBuckets": 744,
+            "maxSelectedDevices": 50,
+            "maxTrendPoints": 5000,
+            "maxTreeNodes": 1000,
+            "treeLevels": 6,
+        },
+        "actions": actions_map,
+        "appActions": ["audit-ledger-health"],
+        "screen": {"width": 1920, "height": 1080, "scaling": "proportional-fit", "allowFullscreen": True},
+    }
+
+
+def build_package(metadata: dict[str, Any], entities: list[dict[str, Any]], pages: dict[str, Any], blocks_index: dict[str, Any], assets_index: dict[str, Any]) -> dict[str, Any]:
+    if UNPACKED_DIR.exists():
+        shutil.rmtree(UNPACKED_DIR)
+    (UNPACKED_DIR / "application" / "entities").mkdir(parents=True, exist_ok=True)
+    (UNPACKED_DIR / "application" / "blocks").mkdir(parents=True, exist_ok=True)
+    (UNPACKED_DIR / "application" / "pages").mkdir(parents=True, exist_ok=True)
+    (UNPACKED_DIR / "assets").mkdir(parents=True, exist_ok=True)
+
+    # Write compact JSON files to unpacked
+    (UNPACKED_DIR / "application" / "metadata.json").write_bytes(compact_json(metadata))
+    ent_entries = []
+    for ent in sorted(entities, key=lambda x: x["name"]):
+        rel = f"application/entities/{ent['name']}.json"
+        (UNPACKED_DIR / rel).write_bytes(compact_json(ent))
+        ent_entries.append({"key": f"{PKG_PATH}/{ent['name']}", "path": rel})
+    (UNPACKED_DIR / "application" / "pages" / "definition.json").write_bytes(compact_json(pages))
+    (UNPACKED_DIR / "application" / "blocks" / "index.json").write_bytes(compact_json(blocks_index))
+
+    # Copy function block files
+    fb_hashes: dict[str, str] = {}
+    for _, rel_def in sorted(BLOCK_DEFS, key=lambda x: x[1]):
+        bdir = Path(rel_def).parent
+        src_bdir = BLK_DIR / bdir
+        dst_bdir = UNPACKED_DIR / "application" / "blocks" / bdir
+        dst_bdir.mkdir(parents=True, exist_ok=True)
+        for p in sorted(src_bdir.iterdir()):
+            if p.is_file():
+                data = p.read_bytes()
+                (dst_bdir / p.name).write_bytes(data)
+                fb_rel = f"application/blocks/{bdir.as_posix()}/{p.name}"
+                fb_hashes[fb_rel] = sha256_bytes(data)
+
+    # Copy assets
+    (UNPACKED_DIR / "assets" / "index.json").write_bytes(compact_json(assets_index))
+    for af in assets_index["files"]:
+        src = DEF_DIR / af["path"]
+        dst = UNPACKED_DIR / af["path"]
+        dst.write_bytes(src.read_bytes())
+
+    # Compute digests
+    page_digest = sha256_bytes(compact_json(pages))
+    fb_digest = sha256_bytes(compact_json(dict(sorted(fb_hashes.items()))))
+    model_payload = {
+        "runtimeType": "model-driven",
+        "application": metadata,
+        "entities": sorted(entities, key=lambda x: x["name"]),
+        "pages": pages,
+        "functionBlocks": dict(sorted(fb_hashes.items())),
+    }
+    model_digest = sha256_bytes(compact_json(model_payload))
+    artifact_digest = model_digest
+
+    # Build checksums.json (all files in unpacked except checksums.json and package.json)
+    checksum_files = []
+    for p in sorted(UNPACKED_DIR.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(UNPACKED_DIR).as_posix()
+        data = p.read_bytes()
+        checksum_files.append({"path": rel, "size": len(data), "digest": sha256_bytes(data)})
+
+    package_manifest = {
+        "apiVersion": "magic.model-package/v1",
+        "kind": "ApplicationModelPackage",
+        "runtimeType": "model-driven",
+        "application": {
+            "uuid": APP_UUID,
+            "key": APP_KEY,
+            "displayName": APP_SHOW_NAME,
+            "version": BUSINESS_VERSION,
+            "modelRevision": MODEL_REVISION,
+        },
+        "content": {
+            "application": "application/metadata.json",
+            "entities": ent_entries,
+            "checksums": "checksums.json",
+            "modelDigest": model_digest,
+            "artifactDigest": artifact_digest,
+            "pages": "application/pages/definition.json",
+            "functionBlocks": "application/blocks/index.json",
+            "pageDigest": page_digest,
+            "functionBlocksDigest": fb_digest,
+            "assets": "assets/index.json",
+        },
+        "requirements": [
+            {"kind": "ui-contract", "key": "magic.application-ui", "version": "v1"},
+            {"kind": "function-block-contract", "key": "magic.application-function-blocks", "version": "v1"},
+        ],
+    }
+
+    pkg_json_bytes = compact_json(package_manifest)
+    (UNPACKED_DIR / "package.json").write_bytes(pkg_json_bytes)
+    checksum_files.append({"path": "package.json", "size": len(pkg_json_bytes), "digest": sha256_bytes(pkg_json_bytes)})
+    checksum_files.sort(key=lambda x: x["path"])
+    checksums_obj = {"apiVersion": "magic.checksums/v1", "files": checksum_files}
+    (UNPACKED_DIR / "checksums.json").write_bytes(compact_json(checksums_obj))
+
+    package_digest = sha256_bytes(compact_json({"manifest": package_manifest, "checksums": checksums_obj}))
+
+    # Build deterministic ZIP
+    zip_path = PKG_DIR / "package.zip"
+    fixed_dt = (2026, 1, 1, 0, 0, 0)
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for p in sorted(UNPACKED_DIR.rglob("*")):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(UNPACKED_DIR).as_posix()
+            zi = zipfile.ZipInfo(filename=rel, date_time=fixed_dt)
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            zf.writestr(zi, p.read_bytes())
+
+    zip_bytes = zip_path.read_bytes()
+    transport_digest = sha256_bytes(zip_bytes)
+    (PKG_DIR / "SHA256SUMS").write_text(f"{hashlib.sha256(zip_bytes).hexdigest()}  package.zip\n", encoding="utf-8")
+
+    # sourceSHA256 map across definition/
+    source_hashes = {}
+    for p in sorted(DEF_DIR.rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(ROOT).as_posix()
+            source_hashes[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+
+    field_count = sum(len(e["fields"]) for e in entities)
+    checks = {
+        "schemaVersion": "clearledger.source-check/v1",
+        "applicationKey": APP_KEY,
+        "applicationUuid": APP_UUID,
+        "businessVersion": BUSINESS_VERSION,
+        "packageModelRevision": MODEL_REVISION,
+        "entityCount": len(entities),
+        "fieldCount": field_count,
+        "entityActionCount": len(metadata["authorization"]["entityActions"]),
+        "appActionCount": len(metadata["authorization"]["appActions"]),
+        "functionBlockCount": len(BLOCK_DEFS),
+        "pageCount": len(pages["pages"]),
+        "dataSourceCount": len(pages["dataSources"]),
+        "assetCount": len(assets_index["files"]),
+        "templateCount": len(metadata["authorization"]["templates"]),
+        "navigationMode": "tree",
+        "deterministicBuild": True,
+        "modelDigest": model_digest,
+        "artifactDigest": artifact_digest,
+        "pageDigest": page_digest,
+        "functionBlocksDigest": fb_digest,
+        "packageDigest": package_digest,
+        "transportDigest": transport_digest,
+        "status": "offline-definition-generated",
+        "sourceSHA256": source_hashes,
+    }
+    (PKG_DIR / "source-checks.json").write_text(pretty_json(checks), encoding="utf-8")
+    return checks
+
+
+def main() -> None:
+    ENT_DIR.mkdir(parents=True, exist_ok=True)
+    PAGE_DIR.mkdir(parents=True, exist_ok=True)
+    PKG_DIR.mkdir(parents=True, exist_ok=True)
+
+    # Clean stale entity files
+    for p in ENT_DIR.glob("*.json"):
+        p.unlink()
+
+    entities = build_entities()
+    for ent in sorted(entities, key=lambda x: x["name"]):
+        (ENT_DIR / f"{ent['name']}.json").write_text(pretty_json(ent), encoding="utf-8")
+
+    metadata = build_metadata(entities)
+    (APP_DIR / "metadata.json").write_text(pretty_json(metadata), encoding="utf-8")
+
+    blocks_index = {
+        "schemaVersion": "magic.application-function-blocks/v1",
+        "applicationKey": APP_KEY,
+        "applicationUuid": APP_UUID,
+        "modelRevision": MODEL_REVISION,
+        "definitions": [{"key": k, "definition": p} for k, p in BLOCK_DEFS],
+    }
+    (BLK_DIR / "index.json").write_text(pretty_json(blocks_index), encoding="utf-8")
+
+    assets_index = write_assets()
+    pages = build_pages(entities)
+    (PAGE_DIR / "definition.json").write_text(pretty_json(pages), encoding="utf-8")
+
+    checks = build_package(metadata, entities, pages, blocks_index, assets_index)
+
+    profile = {
+        "schemaVersion": "clearledger.definition-profile/v1",
+        "key": APP_KEY,
+        "uuid": APP_UUID,
+        "version": BUSINESS_VERSION,
+        "modelRevision": MODEL_REVISION,
+        "revisionOrigin": "local-definition-not-published",
+        "purpose": "apparel-retail-wholesale-erp-core-phase1",
+        "businessReady": False,
+        "liveValidation": "not-run",
+        "scope": "phase1-single-model-app-p01-p15-contract",
+    }
+    (DEF_DIR / "profile.json").write_text(pretty_json(profile), encoding="utf-8")
+
+    readiness = {
+        "schemaVersion": "clearledger.definition-readiness/v1",
+        "version": BUSINESS_VERSION,
+        "modelRevision": MODEL_REVISION,
+        "businessReady": False,
+        "liveReady": False,
+        "entityCount": checks["entityCount"],
+        "fieldCount": checks["fieldCount"],
+        "pageCount": checks["pageCount"],
+        "dataSourceCount": checks["dataSourceCount"],
+        "entityActionCount": checks["entityActionCount"],
+        "appActionCount": checks["appActionCount"],
+        "functionBlockCount": checks["functionBlockCount"],
+        "sourceReady": True,
+        "liveValidation": "not-run",
+        "limitations": [
+            "offline validation and Go block simulation are not database or Live magicPlatform acceptance",
+            "strict P-01..P-15 JSON contract used; MP-02..MP-08 JSON fields deferred until verified from magicBase/magicRunner source",
+            "single model app Phase 1 baseline; field-level cost isolation requires dual-app split or BFF",
+        ],
+    }
+    (DEF_DIR / "readiness.json").write_text(pretty_json(readiness), encoding="utf-8")
+
+    (DEF_DIR / "README.md").write_text(
+        f"# ClearLedger 权威模型定义目录\n\n"
+        f"- 应用标识：`{APP_KEY}`（UUID：`{APP_UUID}`，`pkgPrefix`：`{PKG_PREFIX}`）\n"
+        f"- 版本：`{BUSINESS_VERSION}` / `modelRevision: {MODEL_REVISION}`\n"
+        f"- 规模：{checks['entityCount']} 实体 / {checks['fieldCount']} 字段 / {checks['entityActionCount']} 实体动作 / {checks['appActionCount']} 应用动作 / {checks['functionBlockCount']} Go 功能块 / {checks['pageCount']} 页面 / {checks['dataSourceCount']} 数据源\n"
+        f"- 本目录由 `tools/generate_model.py` 确定性生成（`blocks/*/*.go` 与 `blocks/*/definition.json` 为手写生产源码）。\n",
+        encoding="utf-8",
+    )
+
+    (PKG_DIR / "README.md").write_text(
+        f"# ClearLedger 候选模型包（Phase 1）\n\n"
+        f"- 包文件：`package.zip`（{checks['transportDigest']}）\n"
+        f"- `modelDigest`：`{checks['modelDigest']}`\n"
+        f"- `pageDigest`：`{checks['pageDigest']}`\n"
+        f"- `functionBlocksDigest`：`{checks['functionBlocksDigest']}`\n"
+        f"- `packageDigest`：`{checks['packageDigest']}`\n"
+        f"- 状态：离线生成并待 `tools/validate_package.py` 与 `go test -race ./harness/...` 校验；尚未在 Live `magicPlatform` 部署验证。\n",
+        encoding="utf-8",
+    )
+
+    print(
+        f"Generated ClearLedger Phase 1 model package: "
+        f"{checks['entityCount']} entities, {checks['fieldCount']} fields, "
+        f"{checks['entityActionCount']} entityActions, {checks['appActionCount']} appActions, "
+        f"{checks['functionBlockCount']} blocks, {checks['pageCount']} pages, "
+        f"{checks['dataSourceCount']} dataSources"
+    )
+
+
+if __name__ == "__main__":
+    main()

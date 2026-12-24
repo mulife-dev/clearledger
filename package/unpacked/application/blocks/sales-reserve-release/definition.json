@@ -1,0 +1,58 @@
+{
+  "key": "salesOrder.reserveOrRelease",
+  "name": "销售单占货与取消释放",
+  "description": "确认销售单时执行账期校验、负库存策略校验、整单优惠分摊、占货流水、应收增加与记忆价更新；取消草稿/挂单不动库存，取消已确认单释放占用。",
+  "language": "go",
+  "sourceFiles": [
+    "sales-reserve-release/main.go",
+    "sales-reserve-release/validation.go"
+  ],
+  "entrypoint": {
+    "file": "sales-reserve-release/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（confirm 或 cancel）",
+      "example": "confirm"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "销售单记录",
+      "example": {
+        "id": "3001",
+        "soNo": "SO-20261224-0001",
+        "storeId": "101",
+        "warehouseId": "201",
+        "customerId": "302",
+        "headerDiscountCents": 0,
+        "bizDate": "2026-12-24",
+        "status": "draft"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "占货/释放、明细净额、应收余额、记忆价与仓序变更计划",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "占货或释放摘要",
+      "example": {
+        "action": "confirm",
+        "netCents": 19000
+      }
+    }
+  ]
+}

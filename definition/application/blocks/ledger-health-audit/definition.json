@@ -1,0 +1,44 @@
+{
+  "key": "clearLedger.auditLedgerHealth",
+  "name": "账实健康巡检（只读）",
+  "description": "汇总全店负库存挂账、待核进价、未结收货分款批次与待验售后单数量，输出紧凑健康摘要。",
+  "language": "go",
+  "sourceFiles": [
+    "ledger-health-audit/main.go",
+    "ledger-health-audit/validation.go"
+  ],
+  "entrypoint": {
+    "file": "ledger-health-audit/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "应用动作标识（audit-ledger-health）",
+      "example": "audit-ledger-health"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "空变更列表",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "账实健康巡检统计",
+      "example": {
+        "negativeDebtCount": 0,
+        "pendingCostCount": 0,
+        "openReceiptBatches": 0,
+        "pendingAfterSales": 0
+      }
+    }
+  ]
+}

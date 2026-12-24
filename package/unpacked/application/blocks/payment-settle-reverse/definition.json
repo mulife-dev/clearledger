@@ -1,0 +1,58 @@
+{
+  "key": "paymentVoucher.settleOrReverse",
+  "name": "收付款核销与红冲冲销",
+  "description": "货款独立（绝不读写库存）：确认核销防超核销与防重复退款；红冲采用新增反向负数冲销行恢复原单未结余额，严禁物理删除。",
+  "language": "go",
+  "sourceFiles": [
+    "payment-settle-reverse/main.go",
+    "payment-settle-reverse/validation.go"
+  ],
+  "entrypoint": {
+    "file": "payment-settle-reverse/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（confirm 或 reverse）",
+      "example": "confirm"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "收付款凭证记录",
+      "example": {
+        "id": "6001",
+        "voucherNo": "PAY-20261224-0001",
+        "storeId": "101",
+        "partyId": "302",
+        "direction": "in_receipt",
+        "amountCents": 19000,
+        "bizDate": "2026-12-24",
+        "status": "draft"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "核销标记/反向冲销行、目标单据余额、往来余额与凭证未分配额变更计划",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "核销或红冲结果摘要",
+      "example": {
+        "action": "confirm",
+        "totalSettledCents": 19000
+      }
+    }
+  ]
+}

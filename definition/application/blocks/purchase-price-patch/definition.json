@@ -1,0 +1,67 @@
+{
+  "key": "purchaseLine.patchUnitPrice",
+  "name": "先实物后补价（策略 B）",
+  "description": "按策略 B 补录采购单行进价，仅重算当前库存移动加权成本并追加当期成本差异流水，不回溯改写历史销售单。",
+  "language": "go",
+  "sourceFiles": [
+    "purchase-price-patch/main.go",
+    "purchase-price-patch/validation.go"
+  ],
+  "entrypoint": {
+    "file": "purchase-price-patch/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（patch-unit-price）",
+      "example": "patch-unit-price"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "采购单明细行记录",
+      "example": {
+        "id": "2101",
+        "purchaseOrderId": "2001",
+        "skuId": "401",
+        "orderedQty": 10,
+        "receivedQty": 10,
+        "costStatus": "pending",
+        "version": 1
+      }
+    },
+    {
+      "name": "input",
+      "type": "object",
+      "required": true,
+      "description": "补录单价与业务日期",
+      "example": {
+        "unitPriceCents": 8500,
+        "bizDate": "2026-12-24"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "采购行、库存加权成本与成本差异台账变更计划",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "补价结果摘要",
+      "example": {
+        "strategy": "B_CURRENT_PERIOD_ADJUSTMENT",
+        "adjustmentDeltaCents": 5000
+      }
+    }
+  ]
+}

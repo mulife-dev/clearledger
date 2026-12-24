@@ -1,0 +1,188 @@
+package block
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/muidea/magicBase/internal/modules/blocks/interpreter/pkg/helper"
+)
+
+func Handle(ctx context.Context, input map[string]any, output map[string]any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if toStringVal(input["action"]) != "confirm" {
+		output["mutations"] = []map[string]any{}
+		return nil
+	}
+	record, ok := input["record"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("ERR_INVALID_INPUT: 缺少采购单记录")
+	}
+	poID := extractRefID(record["id"])
+	poNo := toStringVal(record["poNo"])
+	storeID := extractRefID(record["storeId"])
+	warehouseID := extractRefID(record["warehouseId"])
+	supplierID := extractRefID(record["supplierId"])
+	bizDate := toStringVal(record["bizDate"])
+	if poID == "" || storeID == "" || warehouseID == "" || supplierID == "" {
+		return fmt.Errorf("ERR_INVALID_INPUT: 采购单缺少主键或组织/供应商关联")
+	}
+
+	// MP-02 upgrade hook: pass params filter for storeId
+	periods, _, err := helper.FilterEntityValue(ctx, map[string]any{
+		"_entityName":    "accountingPeriod",
+		"_entityPkgPath": "/clearLedger",
+		"_pageNum":       1,
+		"_pageSize":      100,
+	})
+	if err != nil {
+		return err
+	}
+	if err := isPeriodLocked(periods, storeID, bizDate); err != nil {
+		return err
+	}
+
+	// MP-02 upgrade hook: pass params filter for purchaseOrderId
+	allLines, _, err := helper.FilterEntityValue(ctx, map[string]any{
+		"_entityName":    "purchaseLine",
+		"_entityPkgPath": "/clearLedger",
+		"_pageNum":       1,
+		"_pageSize":      100,
+	})
+	if err != nil {
+		return err
+	}
+	lines := make([]map[string]any, 0)
+	for _, line := range allLines {
+		if extractRefID(line["purchaseOrderId"]) == poID {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
+		return fmt.Errorf("ERR_INVALID_INPUT: 采购单不含明细行")
+	}
+	if len(lines) > 15 {
+		return fmt.Errorf("ERR_BATCH_LIMIT_EXCEEDED: 单批采购明细超过 15 行上限（当前 %d 行）", len(lines))
+	}
+
+	// MP-02 upgrade hook: pass params filter for warehouseId
+	allBalances, _, err := helper.FilterEntityValue(ctx, map[string]any{
+		"_entityName":    "inventoryBalance",
+		"_entityPkgPath": "/clearLedger",
+		"_pageNum":       1,
+		"_pageSize":      100,
+	})
+	if err != nil {
+		return err
+	}
+	balBySKU := map[string]map[string]any{}
+	for _, b := range allBalances {
+		if extractRefID(b["warehouseId"]) == warehouseID && toStringVal(b["binCode"]) == "DEFAULT" {
+			balBySKU[extractRefID(b["skuId"])] = b
+		}
+	}
+
+	supplierRow := map[string]any{}
+	if err := helper.QueryEntityValue(ctx, map[string]any{
+		"_entityName":    "party",
+		"_entityPkgPath": "/clearLedger",
+		"id":             supplierID,
+	}, supplierRow); err != nil {
+		return err
+	}
+
+	mutations := make([]map[string]any, 0, len(lines)*2+1)
+	var confirmedAmount int64
+	seqBase := poNo
+	if seqBase == "" {
+		seqBase = poID
+	}
+
+	inTransitDelta := map[string]int64{}
+	inTransitOrder := make([]string, 0)
+
+	for i, line := range lines {
+		orderedQty, err := toInt64Val(line["orderedQty"])
+		if err != nil || orderedQty <= 0 {
+			return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行订货数量必须为正整数", i+1)
+		}
+		unitPrice, hasPrice, err := toOptInt64(line["unitPriceCents"])
+		if err != nil || (hasPrice && unitPrice < 0) {
+			return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行进价非法", i+1)
+		}
+		if hasPrice {
+			confirmedAmount += orderedQty * unitPrice
+		}
+		if toStringVal(line["lineMode"]) == "exact_sku" {
+			skuID := extractRefID(line["skuId"])
+			if skuID == "" {
+				continue
+			}
+			bal, ok := balBySKU[skuID]
+			if !ok {
+				continue
+			}
+			if _, exists := inTransitDelta[skuID]; !exists {
+				inTransitOrder = append(inTransitOrder, skuID)
+			}
+			inTransitDelta[skuID] += orderedQty
+			before, _ := toInt64Val(bal["purchaseInTransit"])
+			unitCostOut := int64(0)
+			if hasPrice {
+				unitCostOut = unitPrice
+			}
+			mutations = append(mutations, map[string]any{
+				"entity":    "/clearLedger/inventoryLedger",
+				"operation": "insert",
+				"fields": map[string]any{
+					"ledgerNo":      fmt.Sprintf("LED-%s-IT-%d", seqBase, i+1),
+					"warehouseId":   map[string]any{"id": warehouseID},
+					"skuId":         map[string]any{"id": skuID},
+					"binCode":       "DEFAULT",
+					"bucket":        "purchase_in_transit",
+					"deltaQty":      orderedQty,
+					"balanceBefore": before,
+					"balanceAfter":  before + orderedQty,
+					"refType":       "purchase_receipt",
+					"refCode":       seqBase,
+					"unitCostCents": unitCostOut,
+					"bizDate":       bizDate,
+				},
+			})
+		}
+	}
+
+	for _, skuID := range inTransitOrder {
+		bal := balBySKU[skuID]
+		mutations = append(mutations, map[string]any{
+			"entity":          "/clearLedger/inventoryBalance",
+			"operation":       "adjust",
+			"id":              extractRefID(bal["id"]),
+			"expectedVersion": toStringVal(bal["version"]),
+			"adjustments": []map[string]any{
+				{"field": "purchaseInTransit", "delta": inTransitDelta[skuID], "min": int64(0), "max": int64(999999999)},
+			},
+		})
+	}
+
+	if confirmedAmount > 0 {
+		mutations = append(mutations, map[string]any{
+			"entity":          "/clearLedger/party",
+			"operation":       "adjust",
+			"id":              supplierID,
+			"expectedVersion": toStringVal(supplierRow["version"]),
+			"adjustments": []map[string]any{
+				{"field": "apBalanceCents", "delta": confirmedAmount, "min": int64(-999999999999), "max": int64(999999999999)},
+			},
+		})
+	}
+
+	output["mutations"] = mutations
+	output["result"] = map[string]any{
+		"poNo":                 seqBase,
+		"lineCount":            len(lines),
+		"confirmedAmountCents": confirmedAmount,
+	}
+	return nil
+}

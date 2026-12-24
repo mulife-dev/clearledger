@@ -1,0 +1,467 @@
+package block
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/muidea/magicBase/internal/modules/blocks/interpreter/pkg/helper"
+)
+
+func Handle(ctx context.Context, input map[string]any, output map[string]any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	action := toStringVal(input["action"])
+	if action != "confirm" && action != "reverse" {
+		output["mutations"] = []map[string]any{}
+		return nil
+	}
+	record, ok := input["record"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("ERR_INVALID_INPUT: 缺少收付款凭证记录")
+	}
+	voucherID := extractRefID(record["id"])
+	voucherNo := toStringVal(record["voucherNo"])
+	storeID := extractRefID(record["storeId"])
+	partyID := extractRefID(record["partyId"])
+	direction := toStringVal(record["direction"])
+	amountCents, err := toInt64Val(record["amountCents"])
+	bizDate := toStringVal(record["bizDate"])
+	if voucherID == "" || storeID == "" || partyID == "" {
+		return fmt.Errorf("ERR_INVALID_INPUT: 凭证缺少主键或门店/往来方关联")
+	}
+	if err != nil || amountCents < 0 {
+		return fmt.Errorf("ERR_INVALID_INPUT: 凭证金额非法")
+	}
+
+	// MP-02 upgrade hook: pass params filter for storeId
+	periods, _, err := helper.FilterEntityValue(ctx, map[string]any{
+		"_entityName":    "accountingPeriod",
+		"_entityPkgPath": "/clearLedger",
+		"_pageNum":       1,
+		"_pageSize":      100,
+	})
+	if err != nil {
+		return err
+	}
+	if err := isPeriodLocked(periods, storeID, bizDate); err != nil {
+		return err
+	}
+
+	// Invariant #4: Payment confirm/reverse NEVER reads or mutates inventoryBalance / inventoryLedger.
+	// MP-02 upgrade hook: pass params filter for voucherId
+	allSettlements, _, err := helper.FilterEntityValue(ctx, map[string]any{
+		"_entityName":    "arApSettlement",
+		"_entityPkgPath": "/clearLedger",
+		"_pageNum":       1,
+		"_pageSize":      100,
+	})
+	if err != nil {
+		return err
+	}
+	rows := make([]map[string]any, 0)
+	for _, s := range allSettlements {
+		if extractRefID(s["voucherId"]) == voucherID {
+			rows = append(rows, s)
+		}
+	}
+
+	partyRow := map[string]any{}
+	if err := helper.QueryEntityValue(ctx, map[string]any{
+		"_entityName":    "party",
+		"_entityPkgPath": "/clearLedger",
+		"id":             partyID,
+	}, partyRow); err != nil {
+		return err
+	}
+
+	// Batch read targets once (keeps queries <= 6).
+	allSalesOrders, _, err := helper.FilterEntityValue(ctx, map[string]any{
+		"_entityName":    "salesOrder",
+		"_entityPkgPath": "/clearLedger",
+		"_pageNum":       1,
+		"_pageSize":      100,
+	})
+	if err != nil {
+		return err
+	}
+	soByID := map[string]map[string]any{}
+	for _, r := range allSalesOrders {
+		soByID[extractRefID(r["id"])] = r
+	}
+
+	allPOs, _, err := helper.FilterEntityValue(ctx, map[string]any{
+		"_entityName":    "purchaseOrder",
+		"_entityPkgPath": "/clearLedger",
+		"_pageNum":       1,
+		"_pageSize":      100,
+	})
+	if err != nil {
+		return err
+	}
+	poByID := map[string]map[string]any{}
+	for _, r := range allPOs {
+		poByID[extractRefID(r["id"])] = r
+	}
+
+	allAS, _, err := helper.FilterEntityValue(ctx, map[string]any{
+		"_entityName":    "afterSalesOrder",
+		"_entityPkgPath": "/clearLedger",
+		"_pageNum":       1,
+		"_pageSize":      100,
+	})
+	if err != nil {
+		return err
+	}
+	asByID := map[string]map[string]any{}
+	for _, r := range allAS {
+		asByID[extractRefID(r["id"])] = r
+	}
+
+	seqBase := voucherNo
+	if seqBase == "" {
+		seqBase = voucherID
+	}
+
+	mutations := make([]map[string]any, 0, len(rows)*2+4)
+	soDelta := map[string]int64{}
+	soOrder := make([]string, 0)
+	poDelta := map[string]int64{}
+	poOrder := make([]string, 0)
+	asDelta := map[string]int64{}
+	asOrder := make([]string, 0)
+	var arDelta int64
+	var apDelta int64
+	var totalSettled int64
+
+	if action == "confirm" {
+		for i, s := range rows {
+			if toBoolVal(s["applied"]) || toBoolVal(s["isReversal"]) {
+				continue
+			}
+			settled, err := toInt64Val(s["settledCents"])
+			if err != nil || settled <= 0 {
+				return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行核销金额必须为正整数", i+1)
+			}
+			totalSettled += settled
+			internalOffset := toBoolVal(s["isInternalOffset"])
+			targetType := toStringVal(s["targetType"])
+
+			switch targetType {
+			case "sales_order":
+				id := extractRefID(s["salesOrderId"])
+				if _, ok := soByID[id]; !ok {
+					return fmt.Errorf("ERR_INVALID_INPUT: 销售单 %s 不存在", id)
+				}
+				if _, exists := soDelta[id]; !exists {
+					soOrder = append(soOrder, id)
+				}
+				soDelta[id] += settled
+				if !internalOffset {
+					arDelta -= settled
+				}
+			case "purchase_order":
+				id := extractRefID(s["purchaseOrderId"])
+				if _, ok := poByID[id]; !ok {
+					return fmt.Errorf("ERR_INVALID_INPUT: 采购单 %s 不存在", id)
+				}
+				if _, exists := poDelta[id]; !exists {
+					poOrder = append(poOrder, id)
+				}
+				poDelta[id] += settled
+				if !internalOffset {
+					apDelta -= settled
+				}
+			case "after_sales":
+				id := extractRefID(s["afterSalesOrderId"])
+				if _, ok := asByID[id]; !ok {
+					return fmt.Errorf("ERR_INVALID_INPUT: 售后单 %s 不存在", id)
+				}
+				if _, exists := asDelta[id]; !exists {
+					asOrder = append(asOrder, id)
+				}
+				asDelta[id] += settled
+			case "opening_balance":
+				if !internalOffset {
+					if direction == "in_receipt" || direction == "refund_in" {
+						arDelta -= settled
+					} else {
+						apDelta -= settled
+					}
+				}
+			default:
+				return fmt.Errorf("ERR_INVALID_INPUT: 未知核销目标类型 %s", targetType)
+			}
+
+			mutations = append(mutations, map[string]any{
+				"entity":          "/clearLedger/arApSettlement",
+				"operation":       "update",
+				"id":              extractRefID(s["id"]),
+				"expectedVersion": toStringVal(s["version"]),
+				"fields": map[string]any{
+					"applied": true,
+				},
+			})
+		}
+
+		if totalSettled > amountCents {
+			return fmt.Errorf("ERR_OVER_ALLOCATION: 核销合计 %d 超过凭证金额 %d", totalSettled, amountCents)
+		}
+
+		for _, id := range soOrder {
+			so := soByID[id]
+			gross, _ := toInt64Val(so["grossAmountCents"])
+			disc, _ := toInt64Val(so["headerDiscountCents"])
+			net := gross - disc
+			cur, _ := toInt64Val(so["settledCents"])
+			if cur+soDelta[id] > net {
+				return fmt.Errorf("ERR_OVER_ALLOCATION: 销售单 %s 累计核销 %d 超过应收净额 %d", id, cur+soDelta[id], net)
+			}
+			mutations = append(mutations, map[string]any{
+				"entity":          "/clearLedger/salesOrder",
+				"operation":       "update",
+				"id":              id,
+				"expectedVersion": toStringVal(so["version"]),
+				"fields": map[string]any{
+					"settledCents": cur + soDelta[id],
+				},
+			})
+		}
+		for _, id := range poOrder {
+			po := poByID[id]
+			total, _ := toInt64Val(po["totalAmountCents"])
+			cur, _ := toInt64Val(po["settledCents"])
+			if cur+poDelta[id] > total {
+				return fmt.Errorf("ERR_OVER_ALLOCATION: 采购单 %s 累计核销 %d 超过应付总额 %d", id, cur+poDelta[id], total)
+			}
+			mutations = append(mutations, map[string]any{
+				"entity":          "/clearLedger/purchaseOrder",
+				"operation":       "update",
+				"id":              id,
+				"expectedVersion": toStringVal(po["version"]),
+				"fields": map[string]any{
+					"settledCents": cur + poDelta[id],
+				},
+			})
+		}
+		for _, id := range asOrder {
+			as := asByID[id]
+			due, _ := toInt64Val(as["refundDueCents"])
+			paid, _ := toInt64Val(as["refundPaidCents"])
+			if paid+asDelta[id] > due {
+				return fmt.Errorf("ERR_DUPLICATE_REFUND: 售后单 %s 累计实退 %d 超过应退上限 %d", id, paid+asDelta[id], due)
+			}
+			newPaid := paid + asDelta[id]
+			finStatus := "partial_settled"
+			if newPaid == due {
+				finStatus = "settled"
+			}
+			mutations = append(mutations, map[string]any{
+				"entity":          "/clearLedger/afterSalesOrder",
+				"operation":       "update",
+				"id":              id,
+				"expectedVersion": toStringVal(as["version"]),
+				"fields": map[string]any{
+					"refundPaidCents": newPaid,
+					"financeStatus":   finStatus,
+				},
+			})
+		}
+
+		if arDelta != 0 || apDelta != 0 {
+			adjs := make([]map[string]any, 0, 2)
+			if arDelta != 0 {
+				adjs = append(adjs, map[string]any{"field": "arBalanceCents", "delta": arDelta, "min": int64(-999999999999), "max": int64(999999999999)})
+			}
+			if apDelta != 0 {
+				adjs = append(adjs, map[string]any{"field": "apBalanceCents", "delta": apDelta, "min": int64(-999999999999), "max": int64(999999999999)})
+			}
+			mutations = append(mutations, map[string]any{
+				"entity":          "/clearLedger/party",
+				"operation":       "adjust",
+				"id":              partyID,
+				"expectedVersion": toStringVal(partyRow["version"]),
+				"adjustments":     adjs,
+			})
+		}
+
+		mutations = append(mutations, map[string]any{
+			"entity":          "/clearLedger/paymentVoucher",
+			"operation":       "update",
+			"id":              voucherID,
+			"expectedVersion": toStringVal(record["version"]),
+			"fields": map[string]any{
+				"unallocatedCents": amountCents - totalSettled,
+			},
+		})
+
+		output["mutations"] = mutations
+		output["result"] = map[string]any{
+			"action":            "confirm",
+			"voucherNo":         seqBase,
+			"totalSettledCents": totalSettled,
+			"unallocatedCents":  amountCents - totalSettled,
+		}
+		return nil
+	}
+
+	// Reverse action: append mirror negative arApSettlement rows (ZERO deletes!).
+	revCount := 0
+	for i, s := range rows {
+		if !toBoolVal(s["applied"]) || toBoolVal(s["isReversal"]) {
+			continue
+		}
+		settled, _ := toInt64Val(s["settledCents"])
+		if settled <= 0 {
+			continue
+		}
+		revCount++
+		totalSettled += settled
+		internalOffset := toBoolVal(s["isInternalOffset"])
+		targetType := toStringVal(s["targetType"])
+
+		revFields := map[string]any{
+			"settlementNo":     fmt.Sprintf("REV-%s-%d", seqBase, i+1),
+			"voucherId":        map[string]any{"id": voucherID},
+			"targetType":       targetType,
+			"settledCents":     -settled,
+			"isInternalOffset": internalOffset,
+			"isReversal":       true,
+			"applied":          true,
+			"bizDate":          bizDate,
+			"version":          int64(1),
+		}
+		if id := extractRefID(s["salesOrderId"]); id != "" {
+			revFields["salesOrderId"] = map[string]any{"id": id}
+		}
+		if id := extractRefID(s["purchaseOrderId"]); id != "" {
+			revFields["purchaseOrderId"] = map[string]any{"id": id}
+		}
+		if id := extractRefID(s["afterSalesOrderId"]); id != "" {
+			revFields["afterSalesOrderId"] = map[string]any{"id": id}
+		}
+		mutations = append(mutations, map[string]any{
+			"entity":    "/clearLedger/arApSettlement",
+			"operation": "insert",
+			"fields":    revFields,
+		})
+
+		switch targetType {
+		case "sales_order":
+			id := extractRefID(s["salesOrderId"])
+			if _, exists := soDelta[id]; !exists {
+				soOrder = append(soOrder, id)
+			}
+			soDelta[id] -= settled
+			if !internalOffset {
+				arDelta += settled
+			}
+		case "purchase_order":
+			id := extractRefID(s["purchaseOrderId"])
+			if _, exists := poDelta[id]; !exists {
+				poOrder = append(poOrder, id)
+			}
+			poDelta[id] -= settled
+			if !internalOffset {
+				apDelta += settled
+			}
+		case "after_sales":
+			id := extractRefID(s["afterSalesOrderId"])
+			if _, exists := asDelta[id]; !exists {
+				asOrder = append(asOrder, id)
+			}
+			asDelta[id] -= settled
+		case "opening_balance":
+			if !internalOffset {
+				if direction == "in_receipt" || direction == "refund_in" {
+					arDelta += settled
+				} else {
+					apDelta += settled
+				}
+			}
+		}
+	}
+
+	for _, id := range soOrder {
+		so := soByID[id]
+		cur, _ := toInt64Val(so["settledCents"])
+		next := cur + soDelta[id]
+		if next < 0 {
+			next = 0
+		}
+		mutations = append(mutations, map[string]any{
+			"entity":          "/clearLedger/salesOrder",
+			"operation":       "update",
+			"id":              id,
+			"expectedVersion": toStringVal(so["version"]),
+			"fields": map[string]any{
+				"settledCents": next,
+			},
+		})
+	}
+	for _, id := range poOrder {
+		po := poByID[id]
+		cur, _ := toInt64Val(po["settledCents"])
+		next := cur + poDelta[id]
+		if next < 0 {
+			next = 0
+		}
+		mutations = append(mutations, map[string]any{
+			"entity":          "/clearLedger/purchaseOrder",
+			"operation":       "update",
+			"id":              id,
+			"expectedVersion": toStringVal(po["version"]),
+			"fields": map[string]any{
+				"settledCents": next,
+			},
+		})
+	}
+	for _, id := range asOrder {
+		as := asByID[id]
+		paid, _ := toInt64Val(as["refundPaidCents"])
+		next := paid + asDelta[id]
+		if next < 0 {
+			next = 0
+		}
+		finStatus := "unsettled"
+		if next > 0 {
+			finStatus = "partial_settled"
+		}
+		mutations = append(mutations, map[string]any{
+			"entity":          "/clearLedger/afterSalesOrder",
+			"operation":       "update",
+			"id":              id,
+			"expectedVersion": toStringVal(as["version"]),
+			"fields": map[string]any{
+				"refundPaidCents": next,
+				"financeStatus":   finStatus,
+			},
+		})
+	}
+
+	if arDelta != 0 || apDelta != 0 {
+		adjs := make([]map[string]any, 0, 2)
+		if arDelta != 0 {
+			adjs = append(adjs, map[string]any{"field": "arBalanceCents", "delta": arDelta, "min": int64(-999999999999), "max": int64(999999999999)})
+		}
+		if apDelta != 0 {
+			adjs = append(adjs, map[string]any{"field": "apBalanceCents", "delta": apDelta, "min": int64(-999999999999), "max": int64(999999999999)})
+		}
+		mutations = append(mutations, map[string]any{
+			"entity":          "/clearLedger/party",
+			"operation":       "adjust",
+			"id":              partyID,
+			"expectedVersion": toStringVal(partyRow["version"]),
+			"adjustments":     adjs,
+		})
+	}
+
+	output["mutations"] = mutations
+	output["result"] = map[string]any{
+		"action":        "reverse",
+		"voucherNo":     seqBase,
+		"reversalRows":  revCount,
+		"reversedCents": totalSettled,
+	}
+	return nil
+}

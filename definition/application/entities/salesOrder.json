@@ -1,0 +1,1128 @@
+{
+  "id": 0,
+  "name": "salesOrder",
+  "showName": "销售订单",
+  "icon": "",
+  "pkgPath": "/clearLedger",
+  "description": "draft/parked 不占库存；confirm 按门店策略占货并分摊整单优惠；地址字段快照扁平化。",
+  "fields": [
+    {
+      "name": "id",
+      "showName": "主键",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "id",
+        "primaryKey": true,
+        "valueDeclare": "snowflake",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "soNo",
+      "showName": "销售单号",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "soNo",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=64",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "storeId",
+      "showName": "门店",
+      "description": "引用同安装实例内目标",
+      "type": {
+        "name": "store",
+        "pkgPath": "/clearLedger",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "storeId",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "warehouseId",
+      "showName": "履约仓",
+      "description": "引用同安装实例内目标",
+      "type": {
+        "name": "warehouse",
+        "pkgPath": "/clearLedger",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "warehouseId",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "customerId",
+      "showName": "客户",
+      "description": "引用同安装实例内目标",
+      "type": {
+        "name": "party",
+        "pkgPath": "/clearLedger",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "customerId",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "orderSource",
+      "showName": "订单来源",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "orderSource",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=pos:wechat_import:voice:b2b",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "splitShipPolicy",
+      "showName": "拆包策略",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "splitShipPolicy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=wait_all:ship_ready:ask_first",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "bizDate",
+      "showName": "业务日期",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "bizDate",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=10",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "grossAmountCents",
+      "showName": "折前总额(分)",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "grossAmountCents",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "headerDiscountCents",
+      "showName": "整单优惠(分)",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "headerDiscountCents",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "settledCents",
+      "showName": "已核销(分)",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "settledCents",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "shipContactName",
+      "showName": "收货人快照",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "shipContactName",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=64",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "shipPhone",
+      "showName": "收货电话快照",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "shipPhone",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=32",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "shipFullAddress",
+      "showName": "收货地址快照",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "shipFullAddress",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=512",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "shipNote",
+      "showName": "发货备注",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "shipNote",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "status",
+      "showName": "订单状态",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "status",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req,max=32,in=draft:parked:confirmed:partial_shipped:shipped:completed:cancelled",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "confirmedAt",
+      "showName": "确认时间",
+      "description": "",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "confirmedAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "confirmedBy",
+      "showName": "确认人",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "confirmedBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "cancelledAt",
+      "showName": "取消时间",
+      "description": "",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "cancelledAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "cancelledBy",
+      "showName": "取消人",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "cancelledBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "completedAt",
+      "showName": "完成时间",
+      "description": "",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "completedAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "completedBy",
+      "showName": "完成人",
+      "description": "",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "completedBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "createdAt",
+      "showName": "创建时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "createdAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "createdBy",
+      "showName": "创建人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "createdBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "updatedAt",
+      "showName": "更新时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "datetime",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "updatedAt",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "updatedBy",
+      "showName": "更新人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": {
+        "name": "string",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": true,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "updatedBy",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail"
+        ],
+        "constraint": "max=256",
+        "defaultValue": null
+      }
+    },
+    {
+      "name": "version",
+      "showName": "数据版本",
+      "description": "",
+      "type": {
+        "name": "int64",
+        "pkgPath": "",
+        "description": "",
+        "isPtr": false,
+        "elemType": null
+      },
+      "spec": {
+        "fieldName": "version",
+        "primaryKey": false,
+        "valueDeclare": "",
+        "viewDeclare": [
+          "detail",
+          "lite"
+        ],
+        "constraint": "req",
+        "defaultValue": null
+      }
+    }
+  ],
+  "uniqueConstraints": [
+    {
+      "name": "uq_cl_so_no",
+      "fields": [
+        "soNo"
+      ]
+    }
+  ],
+  "indexes": [],
+  "blockInfo": [
+    {
+      "key": "codeGenerator",
+      "id": "9262d7ba533f4678925ddbc9a063e33a",
+      "name": "销售单号生成",
+      "stageInfo": {
+        "startup": {
+          "name": "注册销售单号生成",
+          "eventID": "/generator/register/",
+          "checkType": "preCheck",
+          "input": {
+            "namespace": "*",
+            "owner": "clearLedger.salesOrder.soNo",
+            "name": "销售单号生成",
+            "pattern": "SO-{YYYYMMDD}-{fixed(4):1000}",
+            "initValue": ""
+          },
+          "output": {
+            "errorCode": 0,
+            "reason": ""
+          }
+        },
+        "teardown": {
+          "name": "注销销售单号生成",
+          "eventID": "/generator/unregister/",
+          "checkType": "preCheck",
+          "input": {
+            "namespace": "*",
+            "owner": "clearLedger.salesOrder.soNo"
+          },
+          "output": {
+            "errorCode": 0,
+            "reason": ""
+          }
+        },
+        "functions": {
+          "insert": {
+            "name": "生成销售单号生成",
+            "eventID": "/generator/refresh/code/",
+            "checkType": "preCheck",
+            "bindField": "soNo",
+            "input": {
+              "namespace": "$referenceExtData.namespace",
+              "owner": "clearLedger.salesOrder.soNo",
+              "bindField": "soNo"
+            },
+            "output": {
+              "errorCode": 0,
+              "reason": "",
+              "soNo": ""
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "operationlog",
+      "id": "09138b378904438fb8f97831fdfae761",
+      "name": "操作日志",
+      "stageInfo": {
+        "functions": {
+          "*": {
+            "name": "操作日志",
+            "eventID": "/operation/logs",
+            "checkType": "postCheck",
+            "input": {
+              "entity": "$referenceEntity",
+              "value": "$referenceValue"
+            },
+            "output": {}
+          }
+        }
+      }
+    },
+    {
+      "key": "totalizator",
+      "id": "43efe293712b4da38c4d85d1363b717e",
+      "name": "销售单计数",
+      "stageInfo": {
+        "startup": {
+          "name": "注册销售单计数",
+          "eventID": "/totalizator/register/",
+          "checkType": "preCheck",
+          "input": {
+            "namespace": "*",
+            "name": "销售单计数",
+            "unit": "单",
+            "owner": "clearLedger.salesOrder.count",
+            "trigger": "create_delete",
+            "period": [
+              1,
+              2,
+              3
+            ]
+          },
+          "output": {}
+        },
+        "teardown": {
+          "name": "注销销售单计数",
+          "eventID": "/totalizator/unregister/",
+          "checkType": "preCheck",
+          "input": {
+            "namespace": "*",
+            "owner": "clearLedger.salesOrder.count",
+            "trigger": "create_delete",
+            "period": [
+              1,
+              2,
+              3
+            ]
+          },
+          "output": {}
+        },
+        "functions": {
+          "insert": {
+            "name": "新增销售单计数",
+            "eventID": "/totalizator/refresh/",
+            "checkType": "postCheck",
+            "input": {
+              "namespace": "$referenceExtData.namespace",
+              "owner": "clearLedger.salesOrder.count",
+              "trigger": "create_delete",
+              "action": "insert"
+            },
+            "output": {}
+          },
+          "delete": {
+            "name": "删除销售单计数",
+            "eventID": "/totalizator/refresh/",
+            "checkType": "postCheck",
+            "input": {
+              "namespace": "$referenceExtData.namespace",
+              "owner": "clearLedger.salesOrder.count",
+              "trigger": "create_delete",
+              "action": "delete"
+            },
+            "output": {}
+          }
+        }
+      }
+    }
+  ],
+  "serviceExpose": {
+    "enabled": true,
+    "capabilities": [
+      {
+        "key": "query",
+        "enabled": true
+      },
+      {
+        "key": "get",
+        "enabled": true
+      },
+      {
+        "key": "create",
+        "enabled": true
+      },
+      {
+        "key": "update",
+        "enabled": false
+      },
+      {
+        "key": "delete",
+        "enabled": false
+      }
+    ]
+  },
+  "version": "0.1.0-dev.1",
+  "createTime": 0,
+  "updateTime": 0,
+  "writeRules": {
+    "apiVersion": "magic.entity-write-rules/v1",
+    "appendOnly": false,
+    "versionField": "version",
+    "immutable": [
+      "soNo"
+    ],
+    "calendarDates": [
+      "bizDate"
+    ],
+    "audit": {
+      "createdAtField": "createdAt",
+      "createdByField": "createdBy",
+      "updatedAtField": "updatedAt",
+      "updatedByField": "updatedBy"
+    },
+    "state": {
+      "field": "status",
+      "initial": "draft",
+      "transitions": [
+        {
+          "from": "draft",
+          "to": "parked"
+        },
+        {
+          "from": "parked",
+          "to": "draft"
+        },
+        {
+          "from": "draft",
+          "to": "confirmed"
+        },
+        {
+          "from": "parked",
+          "to": "confirmed"
+        },
+        {
+          "from": "confirmed",
+          "to": "partial_shipped"
+        },
+        {
+          "from": "confirmed",
+          "to": "shipped"
+        },
+        {
+          "from": "partial_shipped",
+          "to": "shipped"
+        },
+        {
+          "from": "shipped",
+          "to": "completed"
+        },
+        {
+          "from": "draft",
+          "to": "cancelled"
+        },
+        {
+          "from": "parked",
+          "to": "cancelled"
+        },
+        {
+          "from": "confirmed",
+          "to": "cancelled"
+        }
+      ]
+    },
+    "actions": [
+      {
+        "key": "preview-quote",
+        "to": "",
+        "showName": "预检报价与缺口",
+        "description": "批零隔离带价、优惠分摊与可用库存缺口试算（只读）",
+        "tone": "default",
+        "priority": 85,
+        "scriptEffect": {
+          "apiVersion": "magic.script-action-effect/v1",
+          "scriptKey": "salesOrder.previewQuote",
+          "allowedReadEntities": [
+            "/clearLedger/salesLine",
+            "/clearLedger/party",
+            "/clearLedger/storePolicy",
+            "/clearLedger/priceBook",
+            "/clearLedger/partyPriceMemory",
+            "/clearLedger/inventoryBalance"
+          ],
+          "writeTargets": [],
+          "timeoutMs": 1000
+        }
+      },
+      {
+        "key": "park",
+        "from": "draft",
+        "to": "parked",
+        "showName": "挂单",
+        "description": "挂起草稿（不占库存）",
+        "tone": "default",
+        "priority": 50
+      },
+      {
+        "key": "confirm",
+        "fromStates": [
+          "draft",
+          "parked"
+        ],
+        "to": "confirmed",
+        "timeField": "confirmedAt",
+        "subjectField": "confirmedBy",
+        "showName": "确认开单占货",
+        "description": "校验账期与负库存策略，原子占货、分摊净额并更新记忆价",
+        "tone": "primary",
+        "priority": 100,
+        "scriptEffect": {
+          "apiVersion": "magic.script-action-effect/v1",
+          "scriptKey": "salesOrder.reserveOrRelease",
+          "allowedReadEntities": [
+            "/clearLedger/accountingPeriod",
+            "/clearLedger/storePolicy",
+            "/clearLedger/salesLine",
+            "/clearLedger/inventoryBalance",
+            "/clearLedger/warehouse",
+            "/clearLedger/party",
+            "/clearLedger/partyPriceMemory"
+          ],
+          "writeTargets": [
+            {
+              "entity": "/clearLedger/salesLine",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "allocatedNetCents",
+                "unitCostSnapshotCents",
+                "negativeStockFlag"
+              ]
+            },
+            {
+              "entity": "/clearLedger/inventoryBalance",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "reservedQty",
+                "pendingShipQty",
+                "availableQty",
+                "negativeDebtQty",
+                "status"
+              ]
+            },
+            {
+              "entity": "/clearLedger/inventoryLedger",
+              "operations": [
+                "insert"
+              ],
+              "fields": [
+                "ledgerNo",
+                "warehouseId",
+                "skuId",
+                "binCode",
+                "bucket",
+                "deltaQty",
+                "balanceBefore",
+                "balanceAfter",
+                "refType",
+                "refCode",
+                "unitCostCents",
+                "bizDate"
+              ]
+            },
+            {
+              "entity": "/clearLedger/partyPriceMemory",
+              "operations": [
+                "insert",
+                "update"
+              ],
+              "fields": [
+                "memoryKey",
+                "partyId",
+                "skuId",
+                "lastUnitPriceCents",
+                "lastOrderCode",
+                "version"
+              ]
+            },
+            {
+              "entity": "/clearLedger/party",
+              "operations": [
+                "adjust"
+              ],
+              "fields": [
+                "arBalanceCents"
+              ]
+            },
+            {
+              "entity": "/clearLedger/warehouse",
+              "operations": [
+                "adjust"
+              ],
+              "fields": [
+                "ledgerSeq"
+              ]
+            }
+          ],
+          "timeoutMs": 1000
+        }
+      },
+      {
+        "key": "complete",
+        "from": "shipped",
+        "to": "completed",
+        "timeField": "completedAt",
+        "subjectField": "completedBy",
+        "showName": "完结订单",
+        "description": "全发完结归档",
+        "tone": "primary",
+        "priority": 70
+      },
+      {
+        "key": "cancel",
+        "fromStates": [
+          "draft",
+          "parked",
+          "confirmed"
+        ],
+        "to": "cancelled",
+        "timeField": "cancelledAt",
+        "subjectField": "cancelledBy",
+        "showName": "取消订单",
+        "description": "草稿/挂单零库存变动，已确认单原子释放占用与应收",
+        "tone": "danger",
+        "priority": 20,
+        "confirm": {
+          "required": true,
+          "title": "确认取消订单",
+          "message": "若订单已占货，取消将原子释放占用库存与应收余额。"
+        },
+        "scriptEffect": {
+          "apiVersion": "magic.script-action-effect/v1",
+          "scriptKey": "salesOrder.reserveOrRelease",
+          "allowedReadEntities": [
+            "/clearLedger/accountingPeriod",
+            "/clearLedger/storePolicy",
+            "/clearLedger/salesLine",
+            "/clearLedger/inventoryBalance",
+            "/clearLedger/warehouse",
+            "/clearLedger/party",
+            "/clearLedger/partyPriceMemory"
+          ],
+          "writeTargets": [
+            {
+              "entity": "/clearLedger/salesLine",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "cancelledQty",
+                "allocatedNetCents",
+                "unitCostSnapshotCents",
+                "negativeStockFlag"
+              ]
+            },
+            {
+              "entity": "/clearLedger/inventoryBalance",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "reservedQty",
+                "pendingShipQty",
+                "availableQty",
+                "negativeDebtQty",
+                "status"
+              ]
+            },
+            {
+              "entity": "/clearLedger/inventoryLedger",
+              "operations": [
+                "insert"
+              ],
+              "fields": [
+                "ledgerNo",
+                "warehouseId",
+                "skuId",
+                "binCode",
+                "bucket",
+                "deltaQty",
+                "balanceBefore",
+                "balanceAfter",
+                "refType",
+                "refCode",
+                "unitCostCents",
+                "bizDate"
+              ]
+            },
+            {
+              "entity": "/clearLedger/partyPriceMemory",
+              "operations": [
+                "insert",
+                "update"
+              ],
+              "fields": [
+                "memoryKey",
+                "partyId",
+                "skuId",
+                "lastUnitPriceCents",
+                "lastOrderCode",
+                "version"
+              ]
+            },
+            {
+              "entity": "/clearLedger/party",
+              "operations": [
+                "adjust"
+              ],
+              "fields": [
+                "arBalanceCents"
+              ]
+            },
+            {
+              "entity": "/clearLedger/warehouse",
+              "operations": [
+                "adjust"
+              ],
+              "fields": [
+                "ledgerSeq"
+              ]
+            }
+          ],
+          "timeoutMs": 1000
+        }
+      }
+    ]
+  }
+}
