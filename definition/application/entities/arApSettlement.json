@@ -442,10 +442,7 @@
       "targetType",
       "salesOrderId",
       "purchaseOrderId",
-      "afterSalesOrderId",
-      "settledCents",
-      "isInternalOffset",
-      "isReversal"
+      "afterSalesOrderId"
     ],
     "calendarDates": [
       "bizDate"
@@ -455,13 +452,6 @@
       "createdByField": "createdBy",
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
-    },
-    "anyNonNull": [
-      [
-        "salesOrderId",
-        "purchaseOrderId",
-        "afterSalesOrderId"
-      ]
-    ]
+    }
   }
 }

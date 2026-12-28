@@ -45,6 +45,10 @@
       "definition": "inventory-matrix/definition.json"
     },
     {
+      "key": "skuItem.changeBarcode",
+      "definition": "sku-change-barcode/definition.json"
+    },
+    {
       "key": "clearLedger.auditLedgerHealth",
       "definition": "ledger-health-audit/definition.json"
     }

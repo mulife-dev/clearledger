@@ -329,7 +329,6 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			"isReversal":       true,
 			"applied":          true,
 			"bizDate":          bizDate,
-			"version":          int64(1),
 		}
 		if id := extractRefID(s["salesOrderId"]); id != "" {
 			revFields["salesOrderId"] = map[string]any{"id": id}

@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import struct
+import sys
 import uuid
 import zipfile
 import zlib
@@ -57,6 +58,7 @@ BLOCK_DEFS = [
     ("afterSalesOrder.inspectGoods", "after-sales-inspect/definition.json"),
     ("paymentVoucher.settleOrReverse", "payment-settle-reverse/definition.json"),
     ("inventoryBalance.inspectMatrix", "inventory-matrix/definition.json"),
+    ("skuItem.changeBarcode", "sku-change-barcode/definition.json"),
     ("clearLedger.auditLedgerHealth", "ledger-health-audit/definition.json"),
 ]
 
@@ -379,18 +381,22 @@ def audit_rule(*, include_update: bool = True) -> dict[str, str]:
 
 
 def script_eff(script_key: str, reads: list[str], writes: list[dict[str, Any]], timeout_ms: int = 1000) -> dict[str, Any]:
+    targets = []
+    for w in writes:
+        t: dict[str, Any] = {
+            "entity": f"{PKG_PATH}/{w['entity']}" if not w["entity"].startswith("/") else w["entity"],
+            "operations": w["operations"],
+        }
+        if w.get("fields"):
+            t["fields"] = w["fields"]
+        if w.get("actions"):
+            t["actions"] = w["actions"]
+        targets.append(t)
     return {
         "apiVersion": "magic.script-action-effect/v1",
         "scriptKey": script_key,
         "allowedReadEntities": [f"{PKG_PATH}/{r}" if not r.startswith("/") else r for r in reads],
-        "writeTargets": [
-            {
-                "entity": f"{PKG_PATH}/{w['entity']}" if not w["entity"].startswith("/") else w["entity"],
-                "operations": w["operations"],
-                "fields": w["fields"],
-            }
-            for w in writes
-        ],
+        "writeTargets": targets,
         "timeoutMs": timeout_ms,
     }
 
@@ -609,15 +615,24 @@ def build_entities() -> list[dict[str, Any]]:
             ],
             "state": {
                 "field": "status", "initial": "active",
-                "transitions": [{"from": "active", "to": "active"}, {"from": "active", "to": "archived"}],
+                "transitions": [{"from": "active", "to": "archived"}],
             },
             "actions": [
                 {
-                    "key": "change-barcode", "from": "active", "to": "active",
-                    "inputFields": ["barcode"], "nonBlankInputs": ["barcode"],
-                    "showName": "变更条码", "description": "变更现役条码而不改变 SKU 身份",
+                    "key": "change-barcode", "to": "",
+                    "showName": "变更条码", "description": "直接脚本动作：变更现役条码而不改变 SKU 身份（保留前导零）",
                     "tone": "default", "priority": 60,
+                    "parameters": [
+                        {"name": "barcode", "showName": "新条码", "type": "string", "required": True, "placeholder": "例如 00123456（保留前导零）"},
+                    ],
                     "confirm": {"required": True, "title": "确认变更条码", "message": "历史单据将保留原 SKU 身份，新条码立即生效，是否继续？"},
+                    "scriptEffect": script_eff(
+                        "skuItem.changeBarcode",
+                        ["skuItem"],
+                        [
+                            {"entity": "skuItem", "operations": ["update"], "fields": ["barcode"]},
+                        ],
+                    ),
                 }
             ],
         },
@@ -733,7 +748,7 @@ def build_entities() -> list[dict[str, Any]]:
             version_field(),
         ],
         unique=[{"name": "uq_cl_mem_key", "fields": ["memoryKey"]}],
-        caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
+        caps=make_caps(query=True, get=True, create=False, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
             "immutable": ["memoryKey", "partyId", "skuId"], "audit": audit_rule(),
@@ -853,10 +868,6 @@ def build_entities() -> list[dict[str, Any]]:
             "checks": [
                 {"key": "pending-lte-reserved", "field": "pendingShipQty", "operator": "lte", "otherField": "reservedQty"},
             ],
-            "state": {
-                "field": "status", "initial": "normal",
-                "transitions": [{"from": "normal", "to": "negative_debt"}, {"from": "negative_debt", "to": "normal"}],
-            },
             "actions": [
                 {
                     "key": "inspect-matrix", "to": "",
@@ -937,7 +948,7 @@ def build_entities() -> list[dict[str, Any]]:
                         "openingStockBatch.commit",
                         ["accountingPeriod", "openingStockLine", "inventoryBalance", "warehouse"],
                         [
-                            {"entity": "inventoryBalance", "operations": ["insert", "update"], "fields": ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "pendingShipQty", "purchaseInTransit", "transferInTransit", "returnPendingInspect", "defectiveQty", "borrowedInQty", "lentOutQty", "negativeDebtQty", "movingAvgCostCents", "costStatus", "status", "version"]},
+                            {"entity": "inventoryBalance", "operations": ["insert", "update"], "fields": ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "pendingShipQty", "purchaseInTransit", "transferInTransit", "returnPendingInspect", "defectiveQty", "borrowedInQty", "lentOutQty", "negativeDebtQty", "movingAvgCostCents", "costStatus", "status"]},
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                         ],
@@ -966,7 +977,7 @@ def build_entities() -> list[dict[str, Any]]:
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
-            "immutable": ["lineKey", "batchId", "skuId", "qty", "unitCostCents"], "audit": audit_rule(),
+            "immutable": ["lineKey", "batchId", "skuId"], "audit": audit_rule(),
             "references": [
                 {"field": "batchId", "targetField": "status", "allowed": ["draft"]},
                 {"field": "skuId", "targetField": "status", "allowed": ["active"]},
@@ -1065,7 +1076,7 @@ def build_entities() -> list[dict[str, Any]]:
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
-            "immutable": ["lineKey", "purchaseOrderId", "lineMode", "orderedQty"], "audit": audit_rule(),
+            "immutable": ["lineKey", "purchaseOrderId", "lineMode"], "audit": audit_rule(),
             "references": [
                 {"field": "purchaseOrderId", "targetField": "status", "allowed": ["draft", "confirmed", "closed"]},
                 {"field": "skuId", "targetField": "status", "allowed": ["active"]},
@@ -1142,16 +1153,15 @@ def build_entities() -> list[dict[str, Any]]:
             },
             "actions": [
                 {
-                    "key": "allocate", "fromStates": ["open", "partial"], "to": "partial",
-                    "timeField": "allocatedAt", "subjectField": "allocatedBy",
-                    "showName": "提交分款入库", "description": "校验分款守恒并将新增正品/残次过账入库（防重复）",
+                    "key": "allocate", "to": "",
+                    "showName": "提交分款入库", "description": "直接脚本动作：校验分款守恒并将新增正品/残次过账入库（防重复）",
                     "tone": "primary", "priority": 95,
                     "scriptEffect": script_eff(
                         "receiptBatch.commitAllocation",
                         ["accountingPeriod", "receiptAllocation", "inventoryBalance", "warehouse", "purchaseLine"],
                         [
                             {"entity": "receiptAllocation", "operations": ["update"], "fields": ["stockedApplied"]},
-                            {"entity": "inventoryBalance", "operations": ["insert", "update"], "fields": ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "pendingShipQty", "purchaseInTransit", "transferInTransit", "returnPendingInspect", "defectiveQty", "borrowedInQty", "lentOutQty", "negativeDebtQty", "movingAvgCostCents", "costStatus", "status", "version"]},
+                            {"entity": "inventoryBalance", "operations": ["insert", "update"], "fields": ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "pendingShipQty", "purchaseInTransit", "transferInTransit", "returnPendingInspect", "defectiveQty", "borrowedInQty", "lentOutQty", "negativeDebtQty", "movingAvgCostCents", "costStatus", "status"]},
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
                             {"entity": "skuCostLedger", "operations": ["insert"], "fields": ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
@@ -1168,7 +1178,7 @@ def build_entities() -> list[dict[str, Any]]:
                         ["accountingPeriod", "receiptAllocation", "inventoryBalance", "warehouse", "purchaseLine"],
                         [
                             {"entity": "receiptAllocation", "operations": ["update"], "fields": ["stockedApplied"]},
-                            {"entity": "inventoryBalance", "operations": ["insert", "update"], "fields": ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "pendingShipQty", "purchaseInTransit", "transferInTransit", "returnPendingInspect", "defectiveQty", "borrowedInQty", "lentOutQty", "negativeDebtQty", "movingAvgCostCents", "costStatus", "status", "version"]},
+                            {"entity": "inventoryBalance", "operations": ["insert", "update"], "fields": ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "pendingShipQty", "purchaseInTransit", "transferInTransit", "returnPendingInspect", "defectiveQty", "borrowedInQty", "lentOutQty", "negativeDebtQty", "movingAvgCostCents", "costStatus", "status"]},
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
                             {"entity": "skuCostLedger", "operations": ["insert"], "fields": ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
@@ -1200,7 +1210,7 @@ def build_entities() -> list[dict[str, Any]]:
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
-            "immutable": ["allocKey", "receiptBatchId", "purchaseLineId", "qty"], "audit": audit_rule(),
+            "immutable": ["allocKey", "receiptBatchId", "purchaseLineId"], "audit": audit_rule(),
             "references": [
                 {"field": "spuId", "targetField": "status", "allowed": ["active"]},
                 {"field": "skuId", "targetField": "status", "allowed": ["active"]},
@@ -1319,12 +1329,14 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "salesLine", "operations": ["update"], "fields": ["allocatedNetCents", "unitCostSnapshotCents", "negativeStockFlag"]},
                             {"entity": "inventoryBalance", "operations": ["update"], "fields": ["reservedQty", "pendingShipQty", "availableQty", "negativeDebtQty", "status"]},
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
-                            {"entity": "partyPriceMemory", "operations": ["insert", "update"], "fields": ["memoryKey", "partyId", "skuId", "lastUnitPriceCents", "lastOrderCode", "version"]},
+                            {"entity": "partyPriceMemory", "operations": ["insert", "update"], "fields": ["memoryKey", "partyId", "skuId", "lastUnitPriceCents", "lastOrderCode"]},
                             {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                         ],
                     ),
                 },
+                {"key": "mark-partial-shipped", "from": "confirmed", "to": "partial_shipped", "showName": "标记部分发货", "description": "由出库发货动作级联标记为部分发货", "tone": "default", "priority": 65},
+                {"key": "mark-shipped", "fromStates": ["confirmed", "partial_shipped"], "to": "shipped", "showName": "标记全部发货", "description": "由出库发货动作级联标记为全部发货", "tone": "primary", "priority": 68},
                 {"key": "complete", "from": "shipped", "to": "completed", "timeField": "completedAt", "subjectField": "completedBy", "showName": "完结订单", "description": "全发完结归档", "tone": "primary", "priority": 70},
                 {
                     "key": "cancel", "fromStates": ["draft", "parked", "confirmed"], "to": "cancelled",
@@ -1339,7 +1351,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "salesLine", "operations": ["update"], "fields": ["cancelledQty", "allocatedNetCents", "unitCostSnapshotCents", "negativeStockFlag"]},
                             {"entity": "inventoryBalance", "operations": ["update"], "fields": ["reservedQty", "pendingShipQty", "availableQty", "negativeDebtQty", "status"]},
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
-                            {"entity": "partyPriceMemory", "operations": ["insert", "update"], "fields": ["memoryKey", "partyId", "skuId", "lastUnitPriceCents", "lastOrderCode", "version"]},
+                            {"entity": "partyPriceMemory", "operations": ["insert", "update"], "fields": ["memoryKey", "partyId", "skuId", "lastUnitPriceCents", "lastOrderCode"]},
                             {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                         ],
@@ -1376,7 +1388,7 @@ def build_entities() -> list[dict[str, Any]]:
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
-            "immutable": ["lineKey", "salesOrderId", "skuId", "qty"], "audit": audit_rule(),
+            "immutable": ["lineKey", "salesOrderId", "skuId"], "audit": audit_rule(),
             "references": [
                 {"field": "skuId", "targetField": "status", "allowed": ["active"]},
             ],
@@ -1437,7 +1449,7 @@ def build_entities() -> list[dict[str, Any]]:
                         ["accountingPeriod", "shipmentItem", "salesLine", "salesOrder", "inventoryBalance", "warehouse"],
                         [
                             {"entity": "salesLine", "operations": ["update"], "fields": ["shippedQty"]},
-                            {"entity": "salesOrder", "operations": ["update"], "fields": ["status"]},
+                            {"entity": "salesOrder", "operations": ["action"], "actions": ["mark-partial-shipped", "mark-shipped"]},
                             {"entity": "inventoryBalance", "operations": ["update"], "fields": ["onHandGood", "reservedQty", "pendingShipQty", "availableQty", "negativeDebtQty", "status"]},
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
@@ -1466,7 +1478,7 @@ def build_entities() -> list[dict[str, Any]]:
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
-            "immutable": ["itemKey", "shipmentId", "salesLineId", "qty"], "audit": audit_rule(),
+            "immutable": ["itemKey", "shipmentId", "salesLineId"], "audit": audit_rule(),
             "references": [
                 {"field": "shipmentId", "targetField": "status", "allowed": ["picking", "packed"]},
             ],
@@ -1542,7 +1554,7 @@ def build_entities() -> list[dict[str, Any]]:
                         "afterSalesOrder.inspectGoods",
                         ["accountingPeriod", "storePolicy", "afterSaleLine", "salesLine", "inventoryBalance", "warehouse"],
                         [
-                            {"entity": "afterSalesOrder", "operations": ["update"], "fields": ["goodsStatus", "internalOffsetCents", "refundDueCents"]},
+                            {"entity": "afterSalesOrder", "operations": ["update"], "fields": ["internalOffsetCents", "refundDueCents"]},
                             {"entity": "salesLine", "operations": ["update"], "fields": ["returnedQty"]},
                             {"entity": "inventoryBalance", "operations": ["update"], "fields": ["onHandGood", "reservedQty", "pendingShipQty", "availableQty", "negativeDebtQty", "defectiveQty", "status"]},
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
@@ -1576,7 +1588,7 @@ def build_entities() -> list[dict[str, Any]]:
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
-            "immutable": ["lineKey", "afterSalesOrderId", "direction", "skuId", "qty"], "audit": audit_rule(),
+            "immutable": ["lineKey", "afterSalesOrderId", "direction", "skuId"], "audit": audit_rule(),
             "references": [
                 {"field": "afterSalesOrderId", "targetField": "goodsStatus", "allowed": ["requested", "awaiting_return"]},
                 {"field": "skuId", "targetField": "status", "allowed": ["active"]},
@@ -1656,7 +1668,7 @@ def build_entities() -> list[dict[str, Any]]:
                         "paymentVoucher.settleOrReverse",
                         ["accountingPeriod", "arApSettlement", "party", "salesOrder", "purchaseOrder", "afterSalesOrder"],
                         [
-                            {"entity": "arApSettlement", "operations": ["insert"], "fields": ["settlementNo", "voucherId", "targetType", "salesOrderId", "purchaseOrderId", "afterSalesOrderId", "settledCents", "isInternalOffset", "isReversal", "applied", "bizDate", "version"]},
+                            {"entity": "arApSettlement", "operations": ["insert"], "fields": ["settlementNo", "voucherId", "targetType", "salesOrderId", "purchaseOrderId", "afterSalesOrderId", "settledCents", "isInternalOffset", "isReversal", "applied", "bizDate"]},
                             {"entity": "salesOrder", "operations": ["update"], "fields": ["settledCents"]},
                             {"entity": "purchaseOrder", "operations": ["update"], "fields": ["settledCents"]},
                             {"entity": "afterSalesOrder", "operations": ["update"], "fields": ["refundPaidCents", "financeStatus"]},
@@ -1691,9 +1703,8 @@ def build_entities() -> list[dict[str, Any]]:
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
-            "immutable": ["settlementNo", "voucherId", "targetType", "salesOrderId", "purchaseOrderId", "afterSalesOrderId", "settledCents", "isInternalOffset", "isReversal"],
+            "immutable": ["settlementNo", "voucherId", "targetType", "salesOrderId", "purchaseOrderId", "afterSalesOrderId"],
             "calendarDates": ["bizDate"], "audit": audit_rule(),
-            "anyNonNull": [["salesOrderId", "purchaseOrderId", "afterSalesOrderId"]],
         },
     ))
 
@@ -1788,6 +1799,7 @@ def build_metadata(entities: list[dict[str, Any]]) -> dict[str, Any]:
                     ("inventoryBalance", "inspect-matrix"),
                     ("openingStockBatch", "commit"), ("openingStockBatch", "cancel"),
                     ("receiptBatch", "allocate"), ("receiptBatch", "close-batch"),
+                    ("salesOrder", "mark-partial-shipped"), ("salesOrder", "mark-shipped"),
                     ("shipment", "pack"), ("shipment", "dispatch"), ("shipment", "sign"),
                     ("afterSalesOrder", "inspect-goods"),
                 ]),
@@ -1951,6 +1963,24 @@ def write_assets() -> dict[str, Any]:
     return idx
 
 
+LABEL_FIELD_BY_ENTITY = {
+    "store": "name",
+    "warehouse": "name",
+    "spuStyle": "name",
+    "skuItem": "skuCode",
+    "party": "name",
+    "openingStockBatch": "batchNo",
+    "purchaseOrder": "poNo",
+    "purchaseLine": "lineKey",
+    "receiptBatch": "batchNo",
+    "salesOrder": "soNo",
+    "salesLine": "lineKey",
+    "shipment": "shipmentNo",
+    "afterSalesOrder": "asNo",
+    "paymentVoucher": "voucherNo",
+}
+
+
 def ev_field_type(tname: str) -> str:
     if tname == "int64":
         return "integer"
@@ -1958,9 +1988,7 @@ def ev_field_type(tname: str) -> str:
         return "number"
     if tname == "boolean":
         return "boolean"
-    if tname == "datetime":
-        return "datetime"
-    if tname == "string":
+    if tname in ("string", "datetime"):
         return "string"
     return "object"
 
@@ -2000,8 +2028,11 @@ def build_entity_view(ent: dict[str, Any]) -> dict[str, Any]:
     list_cols = []
     form_fields = []
     detail_fields = []
+    relations = []
     for idx, f in enumerate(ent["fields"], start=1):
         fn = f["name"]
+        tname = f["type"]["name"]
+        is_rel = f["type"].get("pkgPath") == PKG_PATH
         is_ro = (
             fn in ("id", "version")
             or fn in audit_set
@@ -2018,32 +2049,49 @@ def build_entity_view(ent: dict[str, Any]) -> dict[str, Any]:
             form_fields.append(fn)
         if fn not in ("id", "version") and fn not in audit_set and "lite" in f["spec"]["viewDeclare"] and len(list_cols) < 8:
             list_cols.append(fn)
-        fields_view.append({
+        f_entry: dict[str, Any] = {
             "name": fn,
             "showName": f["showName"],
             "description": f["description"],
-            "type": ev_field_type(f["type"]["name"]),
-            "required": "req" in f["spec"]["constraint"].split(",") and not is_ro,
+            "type": ev_field_type(tname),
+            "required": "req" in [t for t in f["spec"]["constraint"].split(",") if t],
             "readonly": is_ro,
-            "searchable": f["type"]["name"] == "string" and fn not in audit_set and "lite" in f["spec"]["viewDeclare"],
-            "sortable": f["type"]["name"] in ("int64", "string", "datetime") and fn not in audit_set,
+            "searchable": tname == "string" and fn not in audit_set and "lite" in f["spec"]["viewDeclare"],
+            "sortable": (not is_rel) and tname in ("int64", "string", "datetime") and fn not in audit_set,
             "order": idx,
             "span": 12,
             "hiddenInList": fn in ("id",) or fn in audit_set,
             "hiddenInCreate": hide_create,
             "hiddenInUpdate": hide_update,
             "widget": ev_widget(f),
-        })
+        }
+        if tname == "datetime":
+            f_entry["format"] = "date-time"
+        fields_view.append(f_entry)
+        if is_rel:
+            relations.append({
+                "field": fn,
+                "title": f["showName"],
+                "mode": "reference",
+                "targetEntity": f"{PKG_PATH}/{tname}",
+                "valueField": "id",
+                "labelField": LABEL_FIELD_BY_ENTITY[tname],
+                "multiple": False,
+                "readonly": True,
+            })
 
-    return {
+    ev: dict[str, Any] = {
         "entity": {"name": name, "showName": ent["showName"], "pkgPath": PKG_PATH, "primaryKey": "id"},
-        "entry": {"visible": True, "kind": "core", "title": ent["showName"]},
+        "entry": {"visible": True, "kind": "support", "title": ent["showName"]},
         "capabilities": caps,
         "list": {"layout": "table", "defaultPageSize": 20, "columns": list_cols, "filters": [], "actions": []},
         "detail": {"sections": [{"key": "record", "title": ent["showName"], "fields": detail_fields}]},
-        "form": {"sections": [{"key": "record", "title": ent["showName"], "fields": form_fields}]},
+        "form": {"sections": [{"key": "record", "title": ent["showName"], "fields": form_fields}]} if (caps["create"] or caps["update"]) else {},
         "fields": fields_view,
     }
+    if relations:
+        ev["relations"] = relations
+    return ev
 
 
 def cents_presentation(fields: list[tuple[str, str]]) -> dict[str, Any]:
@@ -2088,7 +2136,6 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "record": {"idField": "id", "parameter": "id"},
             "authorization": "validated-tenant-and-instance-and-entity-permissions",
             "instanceScope": "current-installation",
-            "pagination": None,
         }
 
     def options_ds(key: str, entity: str, fields: list[str]) -> dict[str, Any]:
@@ -2155,6 +2202,33 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         {
             "key": "G-as-status", "entity": f"{PKG_PATH}/afterSalesOrder", "mode": "group",
             "fields": ["id", "goodsStatus"], "groupBy": ["goodsStatus"],
+            "metrics": [{"key": "count", "operation": "count"}],
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        # Board-paired filtered list + group sources (matching filters for ResolveGroupedBoard)
+        list_ds(
+            "R-purchaseOrder-board", "purchaseOrder",
+            ["id", "poNo", "storeId", "warehouseId", "supplierId", "orderType", "bizDate", "totalAmountCents", "settledCents", "status", "version"],
+            filters=[{"field": "status", "parameter": "status", "operator": "eq", "kind": "string", "required": False, "maxValues": 10}],
+        ),
+        {
+            "key": "G-po-board", "entity": f"{PKG_PATH}/purchaseOrder", "mode": "group",
+            "fields": ["status"], "groupBy": ["status"],
+            "filters": [{"field": "status", "parameter": "status", "operator": "eq", "kind": "string", "required": False, "maxValues": 10}],
+            "metrics": [{"key": "count", "operation": "count"}],
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        list_ds(
+            "R-salesOrder-board", "salesOrder",
+            ["id", "soNo", "storeId", "warehouseId", "customerId", "bizDate", "grossAmountCents", "headerDiscountCents", "settledCents", "status", "version"],
+            filters=[{"field": "status", "parameter": "status", "operator": "eq", "kind": "string", "required": False, "maxValues": 10}],
+        ),
+        {
+            "key": "G-sales-board", "entity": f"{PKG_PATH}/salesOrder", "mode": "group",
+            "fields": ["status"], "groupBy": ["status"],
+            "filters": [{"field": "status", "parameter": "status", "operator": "eq", "kind": "string", "required": False, "maxValues": 10}],
             "metrics": [{"key": "count", "operation": "count"}],
             "authorization": "validated-tenant-and-instance-and-entity-permissions",
             "instanceScope": "current-installation", "pagination": None,
@@ -2551,18 +2625,19 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "layout": {"type": "table-and-kanban", "columns": 24, "gap": 16}, "routeParameters": [],
             "components": [
                 {
-                    "key": "po-table", "type": "entity-table", "dataSources": ["R-purchaseOrder"],
+                    "key": "po-table", "type": "entity-table", "dataSources": ["R-purchaseOrder-board"],
                     "layout": {"order": 1, "span": 24},
                     "properties": {
                         "entity": f"{PKG_PATH}/purchaseOrder",
                         "columns": ["poNo", "storeId", "warehouseId", "supplierId", "orderType", "bizDate", "totalAmountCents", "settledCents", "status"],
+                        "filters": ["status"],
                         "actions": ["purchaseOrder.confirm", "purchaseOrder.close", "purchaseOrder.cancel"],
                         "createPage": "po-create", "detailPage": "po-detail",
                     },
                     "presentation": cents_presentation([("totalAmountCents", "确认总额"), ("settledCents", "已核销")]),
                 },
                 {
-                    "key": "po-board", "type": "grouped-board", "dataSources": ["R-purchaseOrder", "G-po-status"],
+                    "key": "po-board", "type": "grouped-board", "dataSources": ["R-purchaseOrder-board", "G-po-board"],
                     "layout": {"order": 2, "span": 24},
                     "properties": {
                         "groupField": "status", "groups": ["draft", "confirmed", "closed", "cancelled"],
@@ -2611,23 +2686,24 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "layout": {"type": "table-and-kanban", "columns": 24, "gap": 16}, "routeParameters": [],
             "components": [
                 {
-                    "key": "so-table", "type": "entity-table", "dataSources": ["R-salesOrder"],
+                    "key": "so-table", "type": "entity-table", "dataSources": ["R-salesOrder-board"],
                     "layout": {"order": 1, "span": 24},
                     "properties": {
                         "entity": f"{PKG_PATH}/salesOrder",
                         "columns": ["soNo", "storeId", "warehouseId", "customerId", "bizDate", "grossAmountCents", "headerDiscountCents", "settledCents", "status"],
-                        "actions": ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.complete", "salesOrder.cancel"],
+                        "filters": ["status"],
+                        "actions": ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.mark-partial-shipped", "salesOrder.mark-shipped", "salesOrder.complete", "salesOrder.cancel"],
                         "createPage": "so-create", "detailPage": "so-detail",
                     },
                     "presentation": cents_presentation([("grossAmountCents", "折前总额"), ("headerDiscountCents", "整单优惠"), ("settledCents", "已核销")]),
                 },
                 {
-                    "key": "so-board", "type": "grouped-board", "dataSources": ["R-salesOrder", "G-sales-status"],
+                    "key": "so-board", "type": "grouped-board", "dataSources": ["R-salesOrder-board", "G-sales-board"],
                     "layout": {"order": 2, "span": 24},
                     "properties": {
                         "groupField": "status", "groups": ["draft", "parked", "confirmed", "partial_shipped", "shipped", "completed", "cancelled"],
                         "independentCursorPerGroup": True, "dragToUpdate": False,
-                        "actions": ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.complete", "salesOrder.cancel"],
+                        "actions": ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.mark-partial-shipped", "salesOrder.mark-shipped", "salesOrder.complete", "salesOrder.cancel"],
                     },
                     "presentation": {
                         "board": {
@@ -2644,7 +2720,7 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         detail_page(
             "so-detail", "销售单详情", "salesOrder", "D-salesOrder",
             ["soNo", "storeId", "warehouseId", "customerId", "orderSource", "splitShipPolicy", "bizDate", "grossAmountCents", "headerDiscountCents", "settledCents", "shipContactName", "shipPhone", "shipFullAddress", "shipNote", "status"],
-            ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.complete", "salesOrder.cancel"],
+            ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.mark-partial-shipped", "salesOrder.mark-shipped", "salesOrder.complete", "salesOrder.cancel"],
             [
                 {"key": "related-so-lines", "ds": "R-salesLine", "entity": "salesLine", "relationField": "salesOrderId", "createPage": "so-line-create", "createPrefill": ["salesOrderId"], "pres": cents_presentation([("dealPriceCents", "成交单价"), ("lineSubtotalCents", "折前小计"), ("allocatedNetCents", "分摊净额")])},
             ],
@@ -2936,6 +3012,7 @@ def build_package(metadata: dict[str, Any], entities: list[dict[str, Any]], page
 
 
 def main() -> None:
+    definition_only = "--definition-only" in sys.argv[1:]
     ENT_DIR.mkdir(parents=True, exist_ok=True)
     PKG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -2963,8 +3040,7 @@ def main() -> None:
     pages_bundle = build_pages(entities)
     write_pages_multifile(PAGE_DIR, pages_bundle, compact=False)
 
-    checks = build_package(metadata, entities, pages_bundle, blocks_index, assets_index)
-
+    field_count = sum(len(e["fields"]) for e in entities)
     profile = {
         "schemaVersion": "clearledger.definition-profile/v1",
         "key": APP_KEY,
@@ -2985,13 +3061,13 @@ def main() -> None:
         "modelRevision": MODEL_REVISION,
         "businessReady": False,
         "liveReady": False,
-        "entityCount": checks["entityCount"],
-        "fieldCount": checks["fieldCount"],
-        "pageCount": checks["pageCount"],
-        "dataSourceCount": checks["dataSourceCount"],
-        "entityActionCount": checks["entityActionCount"],
-        "appActionCount": checks["appActionCount"],
-        "functionBlockCount": checks["functionBlockCount"],
+        "entityCount": len(entities),
+        "fieldCount": field_count,
+        "pageCount": len(pages_bundle["pages"]),
+        "dataSourceCount": len(pages_bundle["dataSources"]),
+        "entityActionCount": len(metadata["authorization"]["entityActions"]),
+        "appActionCount": len(metadata["authorization"]["appActions"]),
+        "functionBlockCount": len(BLOCK_DEFS),
         "sourceReady": True,
         "liveValidation": "not-run",
         "limitations": [
@@ -3006,11 +3082,24 @@ def main() -> None:
         f"# ClearLedger 权威模型定义目录\n\n"
         f"- 应用标识：`{APP_KEY}`（UUID：`{APP_UUID}`，`pkgPrefix`：`{PKG_PREFIX}`）\n"
         f"- 版本：`{BUSINESS_VERSION}` / `modelRevision: {MODEL_REVISION}`\n"
-        f"- 规模：{checks['entityCount']} 实体 / {checks['fieldCount']} 字段 / {checks['entityActionCount']} 实体动作 / {checks['appActionCount']} 应用动作 / {checks['functionBlockCount']} Go 功能块 / {checks['pageCount']} 页面 / {checks['dataSourceCount']} 数据源\n"
+        f"- 规模：{len(entities)} 实体 / {field_count} 字段 / {len(metadata['authorization']['entityActions'])} 实体动作 / {len(metadata['authorization']['appActions'])} 应用动作 / {len(BLOCK_DEFS)} Go 功能块 / {len(pages_bundle['pages'])} 页面 / {len(pages_bundle['dataSources'])} 数据源\n"
         f"- 页面布局：多文件目录 `application/pages/index.json`（`pages/`、`data-sources/`、`entity-views/`）\n"
         f"- 本目录由 `tools/generate_model.py` 确定性生成（`blocks/*/*.go` 与 `blocks/*/definition.json` 为手写生产源码）。\n",
         encoding="utf-8",
     )
+
+    if definition_only:
+        print(
+            f"Generated ClearLedger definition only: "
+            f"{len(entities)} entities, {field_count} fields, "
+            f"{len(metadata['authorization']['entityActions'])} entityActions, "
+            f"{len(metadata['authorization']['appActions'])} appActions, "
+            f"{len(BLOCK_DEFS)} blocks, {len(pages_bundle['pages'])} pages, "
+            f"{len(pages_bundle['dataSources'])} dataSources"
+        )
+        return
+
+    checks = build_package(metadata, entities, pages_bundle, blocks_index, assets_index)
 
     (PKG_DIR / "README.md").write_text(
         f"# ClearLedger 候选模型包（Phase 1）\n\n"
@@ -3019,7 +3108,7 @@ def main() -> None:
         f"- `pageDigest`：`{checks['pageDigest']}`\n"
         f"- `functionBlocksDigest`：`{checks['functionBlocksDigest']}`\n"
         f"- `packageDigest`：`{checks['packageDigest']}`\n"
-        f"- 状态：离线生成并待 `tools/validate_package.py` 与 `go test -race ./harness/...` 校验；尚未在 Live `magicPlatform` 部署验证。\n",
+        f"- 状态：离线生成；正式打包校验请使用 `tools/official_pack_and_verify.sh`（调用 `magicRunner` `modelpackage.Build`）。\n",
         encoding="utf-8",
     )
 

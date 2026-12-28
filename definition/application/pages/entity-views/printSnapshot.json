@@ -7,7 +7,7 @@
   },
   "entry": {
     "visible": true,
-    "kind": "core",
+    "kind": "support",
     "title": "不可变打印快照"
   },
   "capabilities": {
@@ -48,21 +48,7 @@
       }
     ]
   },
-  "form": {
-    "sections": [
-      {
-        "key": "record",
-        "title": "不可变打印快照",
-        "fields": [
-          "snapshotNo",
-          "refType",
-          "refCode",
-          "templateType",
-          "payloadText"
-        ]
-      }
-    ]
-  },
+  "form": {},
   "fields": [
     {
       "name": "id",
@@ -85,7 +71,7 @@
       "showName": "快照号",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -101,7 +87,7 @@
       "showName": "来源类型",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -117,7 +103,7 @@
       "showName": "来源单号",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -133,7 +119,7 @@
       "showName": "模板类型",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -149,7 +135,7 @@
       "showName": "快照 JSON 载荷",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": true,
@@ -164,7 +150,7 @@
       "name": "createdAt",
       "showName": "创建时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -174,7 +160,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "createdBy",
@@ -197,7 +184,7 @@
       "showName": "数据版本",
       "description": "",
       "type": "integer",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": true,

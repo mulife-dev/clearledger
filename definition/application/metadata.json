@@ -127,6 +127,14 @@
       },
       {
         "entity": "/clearLedger/salesOrder",
+        "action": "mark-partial-shipped"
+      },
+      {
+        "entity": "/clearLedger/salesOrder",
+        "action": "mark-shipped"
+      },
+      {
+        "entity": "/clearLedger/salesOrder",
         "action": "park"
       },
       {
@@ -225,6 +233,8 @@
           "entity-action-30ca59c937e2fcf2265dbacc8848439e37fd6e1e7c5e80cf1bade6df6e7e9806",
           "entity-action-83743e4c62fad0575bdee760953690c61f2f49b096ace5aaba55cc814f553bc7",
           "entity-action-85d3637a6065fe53e3bc3427b0e9230a956981a79124f67354f423c797ceee97",
+          "entity-action-58b12e6916acc6b1d1c63f296133171f5d18f84219ed0070e001bfc396e7cb7e",
+          "entity-action-825b0d8d09b310d5d15ca6d6d24ecd4220f01eb109a42cdbd7ce6660d20dfc68",
           "entity-action-d7e34a0dda22937500482d8632a6cb8f04e550949aa9961a52cf9b8213a43995",
           "entity-action-6e4100d880bf6a142d4f1bf41c9a18103bc6c5586a138c158f8eab3ecd5a33b1",
           "entity-action-6c661fa575a010938f44c73a2b71efa213886d525f04a4efe2e12d4baae56d62",
@@ -288,6 +298,8 @@
           "entity-action-7d7e6f8348a1b47df65da24bb7a10a4699444f0d77363bb3d212a46a42a7e653",
           "entity-action-49b137ad5dbcde147a272bb71481a729dd0275ac6808b6227aad4bc5fb7b4e8b",
           "entity-action-c4b236c9172214e16a3909d8a908a0434431f57b718e6f95928cc8b091dbe647",
+          "entity-action-58b12e6916acc6b1d1c63f296133171f5d18f84219ed0070e001bfc396e7cb7e",
+          "entity-action-825b0d8d09b310d5d15ca6d6d24ecd4220f01eb109a42cdbd7ce6660d20dfc68",
           "entity-action-d6a582cd8a5066a084288ac530ccd83a5266f9cb1864f021e13b3d754ed0e188",
           "entity-action-6c661fa575a010938f44c73a2b71efa213886d525f04a4efe2e12d4baae56d62",
           "entity-action-af30aedb03d8ecc16e14c472cab8aa8469599f492735abe8c3f9485a23ba464e",

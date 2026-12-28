@@ -7,7 +7,7 @@
   },
   "entry": {
     "visible": true,
-    "kind": "core",
+    "kind": "support",
     "title": "售后退换明细"
   },
   "capabilities": {
@@ -186,7 +186,7 @@
       "span": 12,
       "hiddenInList": false,
       "hiddenInCreate": false,
-      "hiddenInUpdate": true,
+      "hiddenInUpdate": false,
       "widget": "number"
     },
     {
@@ -241,7 +241,7 @@
       "name": "createdAt",
       "showName": "创建时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -251,7 +251,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "createdBy",
@@ -273,7 +274,7 @@
       "name": "updatedAt",
       "showName": "更新时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -283,7 +284,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "updatedBy",
@@ -306,7 +308,7 @@
       "showName": "数据版本",
       "description": "",
       "type": "integer",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": true,
@@ -316,6 +318,38 @@
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
       "widget": "number"
+    }
+  ],
+  "relations": [
+    {
+      "field": "afterSalesOrderId",
+      "title": "售后单",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/afterSalesOrder",
+      "valueField": "id",
+      "labelField": "asNo",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "originSalesLineId",
+      "title": "原销售明细",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/salesLine",
+      "valueField": "id",
+      "labelField": "lineKey",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "skuId",
+      "title": "SKU",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/skuItem",
+      "valueField": "id",
+      "labelField": "skuCode",
+      "multiple": false,
+      "readonly": true
     }
   ]
 }

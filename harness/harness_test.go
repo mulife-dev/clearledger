@@ -68,8 +68,8 @@ func TestClearLedgerBlocksDeterministicSuite(t *testing.T) {
 			blockCount++
 		}
 	}
-	if blockCount != 11 {
-		t.Fatalf("expected 11 Go blocks, staged %d", blockCount)
+	if blockCount != 12 {
+		t.Fatalf("expected 12 Go blocks, staged %d", blockCount)
 	}
 
 	cmd := exec.Command("go", "test", "-race", "-tags", "staged", "-v", "./suites/...")

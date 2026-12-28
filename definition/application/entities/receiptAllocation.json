@@ -393,8 +393,7 @@
     "immutable": [
       "allocKey",
       "receiptBatchId",
-      "purchaseLineId",
-      "qty"
+      "purchaseLineId"
     ],
     "audit": {
       "createdAtField": "createdAt",

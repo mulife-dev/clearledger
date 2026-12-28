@@ -14,7 +14,7 @@
 6. **编码与条码**：单据自动编号交 `codeGenerator`（`STR-`/`WH-`/`SPU-`/`SKU-`/`PTY-`/`OB-`/`PO-`/`RB-`/`SO-`/`SHP-`/`AS-`/`PAY-`）；`skuItem.barcode` 为可空唯一字符串，保留前导零且空值存 `NULL`。
 
 ## 3. `MP-02`–`MP-08` 预留升级位
-- **`MP-02`**：全部 11 个 Go 功能块的 `FilterEntityValue` 调用处已标注 `// MP-02 upgrade hook`，待核实条件过滤 DTO 后即可替换内存筛选并放宽 `<= 15` 行单批上限。
+- **`MP-02`**：全部 12 个 Go 功能块的 `FilterEntityValue` 调用处已标注 `// MP-02 upgrade hook`，待核实条件过滤 DTO 后即可替换内存筛选并放宽 `<= 15` 行单批上限。
 - **`MP-03`**：`styleMediaEvidence.storageUri` 与 `paymentVoucher.evidenceUri` 待切换为受管 `magicFile` 引用控件。
 - **`MP-04`**：主从单据（`po-detail`/`so-detail`/`receipt-detail`/`as-detail`/`pay-detail`）当前采用 `entity-summary` + `related-records`，待接入内联行编辑。
 - **`MP-05`–`MP-08`**：人类 OAuth 动作 OpenAPI 与结构化 409/422 错误码前缀（`ERR_PERIOD_LOCKED`/`ERR_OVER_ALLOCATION`/`ERR_NEGATIVE_STOCK_BLOCKED`/`ERR_REFUND_EXCEEDS_NET`/`ERR_DUPLICATE_REFUND`/`ERR_VERSION_CONFLICT`）已统一规范；纯增量 Schema 升级支撑 Phase 2 扩展。

@@ -697,20 +697,6 @@
         "otherField": "reservedQty"
       }
     ],
-    "state": {
-      "field": "status",
-      "initial": "normal",
-      "transitions": [
-        {
-          "from": "normal",
-          "to": "negative_debt"
-        },
-        {
-          "from": "negative_debt",
-          "to": "normal"
-        }
-      ]
-    },
     "actions": [
       {
         "key": "inspect-matrix",

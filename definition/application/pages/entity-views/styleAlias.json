@@ -7,7 +7,7 @@
   },
   "entry": {
     "visible": true,
-    "kind": "core",
+    "kind": "support",
     "title": "款式别名"
   },
   "capabilities": {
@@ -170,7 +170,7 @@
       "showName": "状态",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -185,7 +185,7 @@
       "name": "createdAt",
       "showName": "创建时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -195,7 +195,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "createdBy",
@@ -217,7 +218,7 @@
       "name": "updatedAt",
       "showName": "更新时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -227,7 +228,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "updatedBy",
@@ -250,7 +252,7 @@
       "showName": "数据版本",
       "description": "",
       "type": "integer",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": true,
@@ -260,6 +262,28 @@
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
       "widget": "number"
+    }
+  ],
+  "relations": [
+    {
+      "field": "spuId",
+      "title": "款式",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/spuStyle",
+      "valueField": "id",
+      "labelField": "name",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "skuId",
+      "title": "SKU",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/skuItem",
+      "valueField": "id",
+      "labelField": "skuCode",
+      "multiple": false,
+      "readonly": true
     }
   ]
 }

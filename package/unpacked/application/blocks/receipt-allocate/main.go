@@ -20,6 +20,9 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	if !ok {
 		return fmt.Errorf("ERR_INVALID_INPUT: 缺少收货批次记录")
 	}
+	if status := toStringVal(record["status"]); status == "closed" {
+		return fmt.Errorf("ERR_INVALID_STATE: 收货批次已结批，禁止继续分款")
+	}
 	batchID := extractRefID(record["id"])
 	batchNo := toStringVal(record["batchNo"])
 	storeID := extractRefID(record["storeId"])
@@ -326,7 +329,6 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 					"movingAvgCostCents":   newAvg,
 					"costStatus":           costStatus,
 					"status":               "normal",
-					"version":              int64(1),
 				},
 			})
 		}

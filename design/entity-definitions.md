@@ -6,8 +6,9 @@
 - **严禁给可空字段、布尔字段或允许为 `0` 的库存/金额/差异列加 `req`**（`req` 会拒绝 `0`/`false`/`""`）。
 - 金额统一以 `int64`（分）存储；日历日期（`bizDate`/`lockBeforeDate`）统一用 `string` + `writeRules.calendarDates`。
 - `inventoryBalance.binCode` 未启用货位时固定填 `"DEFAULT"`。
-- 全部 8 个明细/系统子表实体（`openingStockLine`、`purchaseLine`、`receiptAllocation`、`salesLine`、`shipmentItem`、`afterSaleLine`、`arApSettlement`、`partyPriceMemory`）关闭普通 HTTP `update`/`delete` 并收紧 `immutable` 关键外键与数量字段，防止绕过动作直接篡改已过账记录。
-- 声明式 `writeRules` 守卫已全量启用：`references`（禁止引用归档款式、停用往来方及无效父单状态，且避开 `ScriptActionEffect` 子表回写期间的合法父态）、`assertions`（跨外键同款/同店/同仓/同原行 SKU 防串货一致性）、`anyNonNull`（`arApSettlement` 至少绑定一个业务单据外键）及 `checks`（锁账必填 `lockBeforeDate`、`pendingShipQty <= reservedQty`、`receivedQty <= orderedQty`、`shippedQty/cancelledQty <= qty`、`returnedQty <= shippedQty`、`refundPaidCents <= refundDueCents`、`unallocatedCents <= amountCents`）。
+- 全部 8 个明细/系统子表实体（`openingStockLine`、`purchaseLine`、`receiptAllocation`、`salesLine`、`shipmentItem`、`afterSaleLine`、`arApSettlement`、`partyPriceMemory`）关闭普通 HTTP `update`/`delete`（`partyPriceMemory` 同步关闭普通 HTTP `create`，仅由 `salesOrder.confirm` 维护）并按 `magicBase` 规则收紧 `immutable`（仅限非指针 `string` 与指针关系字段；数值/布尔字段由关闭 HTTP `update` 保护，7 个子表已移除数值/布尔 `immutable` 声明）。
+- 声明式 `writeRules` 守卫已全量启用：`references`（禁止引用归档款式、停用往来方及无效父单状态，且避开 `ScriptActionEffect` 子表回写期间的合法父态）、`assertions`（跨外键同款/同店/同仓/同原行 SKU 防串货一致性）及 `checks`（锁账必填 `lockBeforeDate`、`pendingShipQty <= reservedQty`、`receivedQty <= orderedQty`、`shippedQty/cancelledQty <= qty`、`returnedQty <= shippedQty`、`refundPaidCents <= refundDueCents`、`unallocatedCents <= amountCents`）。因 `magicBase` 的 `anyNonNull` 仅支持可空 `float32`/`float64` 字段，`arApSettlement` 移除关系字段 `anyNonNull`，改为在结算脚本中校验至少绑定一张业务单据。
+- `inventoryBalance` 保留 `status` 枚举（`in=normal:negative_debt`）供库存待办与脚本写入，不声明 `writeRules.state` 状态机；所有 `scriptEffect.writeTargets[*].fields` 禁止包含 `version`、状态机字段、审计字段、`computed`、`codeGenerator` 及动作托管字段。
 
 ## 2. 11 维库存精确数学公式
 - `availableQty = max(0, onHandGood - reservedQty)`

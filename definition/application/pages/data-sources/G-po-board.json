@@ -1,0 +1,30 @@
+{
+  "key": "G-po-board",
+  "entity": "/clearLedger/purchaseOrder",
+  "mode": "group",
+  "fields": [
+    "status"
+  ],
+  "groupBy": [
+    "status"
+  ],
+  "filters": [
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false,
+      "maxValues": 10
+    }
+  ],
+  "metrics": [
+    {
+      "key": "count",
+      "operation": "count"
+    }
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

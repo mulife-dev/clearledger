@@ -1,0 +1,309 @@
+package modelpackage
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	bc "github.com/muidea/magicBase/pkg/common"
+	"github.com/muidea/magicOrm/orm"
+	"github.com/muidea/magicOrm/provider"
+	panelcommon "github.com/muidea/magicRunner/internal/modules/kernel/panel/pkg/common"
+	"github.com/muidea/magicRunner/internal/pkg/applicationpagecapability"
+	rc "github.com/muidea/magicRunner/pkg/common"
+)
+
+func loadDirBytes(t *testing.T, root string) map[string][]byte {
+	t.Helper()
+	files := map[string][]byte{}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		files[filepath.ToSlash(rel)] = data
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", root, err)
+	}
+	return files
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func TestClearLedgerOfficialBuildAndVerify(t *testing.T) {
+	clRoot := os.Getenv("CLEARLEDGER_ROOT")
+	if clRoot == "" {
+		t.Skip("CLEARLEDGER_ROOT not set")
+	}
+	defDir := filepath.Join(clRoot, "definition")
+	appDir := filepath.Join(defDir, "application")
+	entDir := filepath.Join(appDir, "entities")
+	blkDir := filepath.Join(appDir, "blocks")
+	pageDir := filepath.Join(appDir, "pages")
+	assetDir := filepath.Join(defDir, "assets")
+	pkgDir := filepath.Join(clRoot, "package")
+	unpackedDir := filepath.Join(pkgDir, "unpacked")
+
+	// 1. Load metadata.json
+	metaBytes, err := os.ReadFile(filepath.Join(appDir, "metadata.json"))
+	if err != nil {
+		t.Fatalf("read metadata.json: %v", err)
+	}
+	var appMeta panelcommon.ApplicationDefinitionView
+	if err := json.Unmarshal(metaBytes, &appMeta); err != nil {
+		t.Fatalf("decode metadata.json: %v", err)
+	}
+
+	// 2. Load entities/*.json
+	entEntries, err := os.ReadDir(entDir)
+	if err != nil {
+		t.Fatalf("read entities dir: %v", err)
+	}
+	entities := make([]*panelcommon.EntityDefinitionView, 0, len(entEntries))
+	fieldCount := 0
+	for _, e := range entEntries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(entDir, e.Name()))
+		if err != nil {
+			t.Fatalf("read entity %s: %v", e.Name(), err)
+		}
+		var ev panelcommon.EntityDefinitionView
+		if err := json.Unmarshal(raw, &ev); err != nil {
+			t.Fatalf("decode entity %s: %v", e.Name(), err)
+		}
+		fieldCount += len(ev.Fields)
+		entities = append(entities, &ev)
+	}
+	sort.Slice(entities, func(i, j int) bool {
+		return entityKey(entities[i]) < entityKey(entities[j])
+	})
+
+	// 3. Validate individual entity writeRules / constraints / create inputs / relations + ORM DDL preflight
+	prov := provider.NewRemoteProvider("clearledger", nil)
+	for _, ent := range entities {
+		if err := bc.ValidateEntityConstraints(&ent.Object); err != nil {
+			t.Errorf("ValidateEntityConstraints %s: %v", entityKey(ent), err)
+		}
+		if err := bc.ValidateEntityWriteRules(&ent.Object, ent.WriteRules); err != nil {
+			t.Errorf("ValidateEntityWriteRules %s: %v", entityKey(ent), err)
+		}
+		if _, err := prov.RegisterModel(&ent.Object); err != nil {
+			t.Errorf("RegisterModel %s: %v", entityKey(ent), err)
+		}
+	}
+	for _, ent := range entities {
+		if err := orm.PreflightSchemaChange(context.Background(), nil, &ent.Object, prov, ""); err != nil {
+			t.Errorf("orm.PreflightSchemaChange %s: %v", entityKey(ent), err)
+		}
+	}
+
+	// 4. Load multi-file pages/
+	pages, err := rc.LoadApplicationPageDir(os.DirFS(pageDir))
+	if err != nil {
+		t.Fatalf("LoadApplicationPageDir: %v", err)
+	}
+
+	// 5. Load blocks/
+	blockFiles := loadDirBytes(t, blkDir)
+	blocks, err := panelcommon.ParseApplicationFunctionBlockFiles(blockFiles)
+	if err != nil {
+		t.Fatalf("ParseApplicationFunctionBlockFiles: %v", err)
+	}
+
+	// 6. Load assets/
+	assetsIdxBytes, err := os.ReadFile(filepath.Join(assetDir, "index.json"))
+	if err != nil {
+		t.Fatalf("read assets/index.json: %v", err)
+	}
+	var assets panelcommon.ApplicationPackageAssets
+	if err := json.Unmarshal(assetsIdxBytes, &assets); err != nil {
+		t.Fatalf("decode assets/index.json: %v", err)
+	}
+	pkgFiles := map[string][]byte{}
+	for _, item := range assets.Files {
+		raw, err := os.ReadFile(filepath.Join(defDir, filepath.FromSlash(item.Path)))
+		if err != nil {
+			t.Fatalf("read asset %s: %v", item.Path, err)
+		}
+		pkgFiles[item.Path] = raw
+	}
+
+	// 7. Build official package via modelpackage.Build
+	artifact := &panelcommon.ApplicationModelArtifact{
+		APIVersion:      ArtifactAPIVersion,
+		ApplicationUUID: appMeta.UUID,
+		ApplicationKey:  appMeta.Name,
+		Version:         pages.ModelRevision,
+		RuntimeType:     panelcommon.ApplicationRuntimeTypeModelDriven,
+		Application:     &appMeta,
+		Entities:        entities,
+		Pages:           pages,
+		FunctionBlocks:  blocks,
+		Assets:          &assets,
+		PackageFiles:    pkgFiles,
+	}
+	built, err := Build(artifact)
+	if err != nil {
+		t.Fatalf("modelpackage.Build FAILED: %v", err)
+	}
+	if built.ArtifactDigest == built.ModelDigest {
+		t.Fatalf("expected artifactDigest (%s) != modelDigest (%s) when assets exist", built.ArtifactDigest, built.ModelDigest)
+	}
+
+	// 8. Parse rebuilt ZIP & verify page runtime capability + page action runtime material
+	parsedZIP, err := Parse(built.Payload)
+	if err != nil {
+		t.Fatalf("modelpackage.Parse FAILED: %v", err)
+	}
+	if parsedZIP.Manifest.Content.Pages != pagesIndexPath {
+		t.Fatalf("manifest content.pages = %q, want %q", parsedZIP.Manifest.Content.Pages, pagesIndexPath)
+	}
+	capReport := applicationpagecapability.Inspect(parsedZIP.Artifact.Pages)
+	if !capReport.Ready {
+		for i, issue := range capReport.Issues {
+			t.Errorf("capability issue [%d]: scope=%s page=%s comp=%s ds=%s entity=%s msg=%s",
+				i+1, issue.Scope, issue.PageKey, issue.ComponentKey, issue.DataSourceKey, issue.Entity, issue.Message)
+		}
+		t.Fatalf("applicationpagecapability.Inspect NOT READY (%d issues)", len(capReport.Issues))
+	}
+	actionIssues := InspectPageActionRuntimeMaterial(parsedZIP.Artifact)
+	if len(actionIssues) > 0 {
+		for i, issue := range actionIssues {
+			t.Errorf("action runtime issue [%d]: scope=%s page=%s comp=%s ds=%s entity=%s msg=%s",
+				i+1, issue.Scope, issue.PageKey, issue.ComponentKey, issue.DataSourceKey, issue.Entity, issue.Message)
+		}
+		t.Fatalf("InspectPageActionRuntimeMaterial FAILED (%d issues)", len(actionIssues))
+	}
+	if err := ValidatePageActionRuntimeMaterial(parsedZIP.Artifact); err != nil {
+		t.Fatalf("ValidatePageActionRuntimeMaterial FAILED: %v", err)
+	}
+
+	// 9. Write official package.zip, unpacked/, SHA256SUMS, source-checks.json, package/README.md
+	if err := os.RemoveAll(unpackedDir); err != nil {
+		t.Fatalf("clean unpacked dir: %v", err)
+	}
+	for rel, data := range built.Files {
+		dst := filepath.Join(unpackedDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", dst, err)
+		}
+		if err := os.WriteFile(dst, data, 0o644); err != nil {
+			t.Fatalf("write %s: %v", dst, err)
+		}
+	}
+	zipPath := filepath.Join(pkgDir, "package.zip")
+	if err := os.WriteFile(zipPath, built.Payload, 0o644); err != nil {
+		t.Fatalf("write package.zip: %v", err)
+	}
+	zipHex := sha256Hex(built.Payload)
+	sumsContent := fmt.Sprintf("%s  package.zip\n", zipHex)
+	if err := os.WriteFile(filepath.Join(pkgDir, "SHA256SUMS"), []byte(sumsContent), 0o644); err != nil {
+		t.Fatalf("write SHA256SUMS: %v", err)
+	}
+
+	// Verify ParseUnpacked matches ZIP and round-trip Build is byte-for-byte deterministic
+	parsedUnpacked, err := ParseUnpacked(os.DirFS(unpackedDir))
+	if err != nil {
+		t.Fatalf("modelpackage.ParseUnpacked FAILED: %v", err)
+	}
+	if parsedZIP.PageDigest != parsedUnpacked.PageDigest ||
+		parsedZIP.FunctionBlocksDigest != parsedUnpacked.FunctionBlocksDigest ||
+		parsedZIP.ModelDigest != parsedUnpacked.ModelDigest ||
+		parsedZIP.ArtifactDigest != parsedUnpacked.ArtifactDigest ||
+		parsedZIP.PackageDigest != parsedUnpacked.PackageDigest {
+		t.Fatalf("ZIP vs unpacked digests mismatch")
+	}
+	parsedZIP.Artifact.Application.Icon = parsedZIP.Icon
+	rebuilt, err := Build(parsedZIP.Artifact)
+	if err != nil {
+		t.Fatalf("round-trip Build FAILED: %v", err)
+	}
+	if !bytes.Equal(rebuilt.Payload, built.Payload) {
+		t.Fatalf("package.zip round-trip build is NOT byte-for-byte deterministic")
+	}
+
+	// Compute sourceSHA256 across definition/
+	defFiles := loadDirBytes(t, defDir)
+	sourceHashes := make(map[string]string, len(defFiles))
+	for rel, data := range defFiles {
+		sourceHashes["definition/"+rel] = sha256Hex(data)
+	}
+	checks := map[string]any{
+		"schemaVersion":        "clearledger.source-check/v1",
+		"applicationKey":       appMeta.Name,
+		"applicationUuid":      appMeta.UUID,
+		"businessVersion":      appMeta.Version,
+		"packageModelRevision": pages.ModelRevision,
+		"entityCount":          len(entities),
+		"fieldCount":           fieldCount,
+		"entityActionCount":    len(appMeta.Authorization.EntityActions),
+		"appActionCount":       len(appMeta.Authorization.AppActions),
+		"functionBlockCount":   len(blocks.Index.Definitions),
+		"pageCount":            len(pages.Pages),
+		"dataSourceCount":      len(pages.DataSources),
+		"assetCount":           len(assets.Files),
+		"templateCount":        len(appMeta.Authorization.Templates),
+		"navigationMode":       pages.NavigationMode,
+		"deterministicBuild":   true,
+		"modelDigest":          built.ModelDigest,
+		"artifactDigest":       built.ArtifactDigest,
+		"pageDigest":           built.PageDigest,
+		"functionBlocksDigest": built.FunctionBlocksDigest,
+		"packageDigest":        built.PackageDigest,
+		"transportDigest":      built.TransportDigest,
+		"status":               "official-magicrunner-verified",
+		"sourceSHA256":         sourceHashes,
+	}
+	checksBytes, err := json.MarshalIndent(checks, "", "  ")
+	if err != nil {
+		t.Fatalf("marshal source-checks.json: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(pkgDir, "source-checks.json"), append(checksBytes, '\n'), 0o644); err != nil {
+		t.Fatalf("write source-checks.json: %v", err)
+	}
+
+	pkgReadme := fmt.Sprintf(
+		"# ClearLedger 候选模型包（官方 magicRunner 打包）\n\n"+
+			"- 包文件：`package.zip`（%s）\n"+
+			"- `modelDigest`：`%s`\n"+
+			"- `artifactDigest`：`%s`\n"+
+			"- `pageDigest`：`%s`\n"+
+			"- `functionBlocksDigest`：`%s`\n"+
+			"- `packageDigest`：`%s`\n"+
+			"- 状态：已通过官方 `magicRunner` `modelpackage.Build` / `Parse` / `ParseUnpacked`、`applicationpagecapability.Inspect`（Ready: true, 0 issues）、`ValidatePageActionRuntimeMaterial` 与 `orm.PreflightSchemaChange` 校验；尚未完成 Live 部署验收。\n",
+		built.TransportDigest, built.ModelDigest, built.ArtifactDigest, built.PageDigest, built.FunctionBlocksDigest, built.PackageDigest,
+	)
+	if err := os.WriteFile(filepath.Join(pkgDir, "README.md"), []byte(pkgReadme), 0o644); err != nil {
+		t.Fatalf("write package/README.md: %v", err)
+	}
+
+	t.Logf("OFFICIAL_BUILD_OK: entities=%d fields=%d blocks=%d pages=%d ds=%d modelDigest=%s artifactDigest=%s pageDigest=%s transportDigest=%s",
+		len(entities), fieldCount, len(blocks.Index.Definitions), len(pages.Pages), len(pages.DataSources),
+		built.ModelDigest, built.ArtifactDigest, built.PageDigest, built.TransportDigest)
+}

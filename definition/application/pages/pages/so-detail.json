@@ -53,6 +53,8 @@
           "salesOrder.preview-quote",
           "salesOrder.park",
           "salesOrder.confirm",
+          "salesOrder.mark-partial-shipped",
+          "salesOrder.mark-shipped",
           "salesOrder.complete",
           "salesOrder.cancel"
         ]

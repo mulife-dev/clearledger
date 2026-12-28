@@ -240,7 +240,6 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 					"movingAvgCostCents":   newAvg,
 					"costStatus":           costStatus,
 					"status":               "normal",
-					"version":              int64(1),
 				},
 			})
 		}

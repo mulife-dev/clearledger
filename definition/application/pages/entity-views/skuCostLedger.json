@@ -7,7 +7,7 @@
   },
   "entry": {
     "visible": true,
-    "kind": "core",
+    "kind": "support",
     "title": "SKU 成本台账"
   },
   "capabilities": {
@@ -56,25 +56,7 @@
       }
     ]
   },
-  "form": {
-    "sections": [
-      {
-        "key": "record",
-        "title": "SKU 成本台账",
-        "fields": [
-          "entryNo",
-          "warehouseId",
-          "skuId",
-          "costStatus",
-          "unitCostCents",
-          "movingAvgCostCents",
-          "adjustmentDeltaCents",
-          "refCode",
-          "bizDate"
-        ]
-      }
-    ]
-  },
+  "form": {},
   "fields": [
     {
       "name": "id",
@@ -97,7 +79,7 @@
       "showName": "台账编号",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -113,7 +95,7 @@
       "showName": "仓库",
       "description": "引用同安装实例内目标",
       "type": "object",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": false,
@@ -129,7 +111,7 @@
       "showName": "SKU",
       "description": "引用同安装实例内目标",
       "type": "object",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": false,
@@ -145,7 +127,7 @@
       "showName": "成本状态",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -209,7 +191,7 @@
       "showName": "关联单号",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -225,7 +207,7 @@
       "showName": "业务日期",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -240,7 +222,7 @@
       "name": "createdAt",
       "showName": "创建时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -250,7 +232,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "createdBy",
@@ -273,7 +256,7 @@
       "showName": "数据版本",
       "description": "",
       "type": "integer",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": true,
@@ -283,6 +266,28 @@
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
       "widget": "number"
+    }
+  ],
+  "relations": [
+    {
+      "field": "warehouseId",
+      "title": "仓库",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/warehouse",
+      "valueField": "id",
+      "labelField": "name",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "skuId",
+      "title": "SKU",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/skuItem",
+      "valueField": "id",
+      "labelField": "skuCode",
+      "multiple": false,
+      "readonly": true
     }
   ]
 }

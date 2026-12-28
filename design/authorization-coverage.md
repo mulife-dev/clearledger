@@ -4,7 +4,7 @@
 
 | 模板 key | 名称 | `scene` | `subjectType` | 权限说明 |
 | --- | --- | --- | --- | --- |
-| `store-owner` | 店主（全权） | `usage` | `account` | 读写删 + 全部 31 项实体动作 + `audit-ledger-health` |
+| `store-owner` | 店主（全权） | `usage` | `account` | 读写删 + 全部 33 项实体动作 + `audit-ledger-health` |
 | `buyer` | 买手 | `usage` | `account` | 读写 + 款式/SKU/别名/采购/后补进价/矩阵 |
 | `retail-sales` | 零售销售 | `usage` | `account` | 读写 + 矩阵/销售开单/挂单/取消/售后申请 |
 | `warehouse-keeper` | 仓库与理货 | `usage` | `account` | 读写 + 矩阵/期初/收货分款/出库发货/退货验货/健康巡检 |

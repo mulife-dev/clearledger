@@ -330,6 +330,22 @@
       "path": "data-sources/G-as-status.json"
     },
     {
+      "key": "R-purchaseOrder-board",
+      "path": "data-sources/R-purchaseOrder-board.json"
+    },
+    {
+      "key": "G-po-board",
+      "path": "data-sources/G-po-board.json"
+    },
+    {
+      "key": "R-salesOrder-board",
+      "path": "data-sources/R-salesOrder-board.json"
+    },
+    {
+      "key": "G-sales-board",
+      "path": "data-sources/G-sales-board.json"
+    },
+    {
       "key": "R-store",
       "path": "data-sources/R-store.json"
     },
@@ -756,9 +772,6 @@
       "create",
       "update"
     ],
-    "partyPriceMemory": [
-      "create"
-    ],
     "party": [
       "create",
       "update",
@@ -803,6 +816,8 @@
       "preview-quote",
       "park",
       "confirm",
+      "mark-partial-shipped",
+      "mark-shipped",
       "complete",
       "cancel"
     ],

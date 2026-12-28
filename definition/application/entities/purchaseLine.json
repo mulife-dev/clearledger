@@ -415,8 +415,7 @@
     "immutable": [
       "lineKey",
       "purchaseOrderId",
-      "lineMode",
-      "orderedQty"
+      "lineMode"
     ],
     "audit": {
       "createdAtField": "createdAt",

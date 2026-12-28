@@ -530,8 +530,7 @@
                 "negativeDebtQty",
                 "movingAvgCostCents",
                 "costStatus",
-                "status",
-                "version"
+                "status"
               ]
             },
             {

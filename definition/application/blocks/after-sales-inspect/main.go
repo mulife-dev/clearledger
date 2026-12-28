@@ -78,7 +78,6 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 				"id":              asID,
 				"expectedVersion": toStringVal(record["version"]),
 				"fields": map[string]any{
-					"goodsStatus":         "not_required",
 					"internalOffsetCents": int64(0),
 					"refundDueCents":      refundTotal,
 				},
@@ -360,7 +359,6 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		"id":              asID,
 		"expectedVersion": toStringVal(record["version"]),
 		"fields": map[string]any{
-			"goodsStatus":         "inspected",
 			"internalOffsetCents": internalOffset,
 			"refundDueCents":      refundDue,
 		},

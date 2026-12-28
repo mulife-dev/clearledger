@@ -688,10 +688,11 @@
             {
               "entity": "/clearLedger/salesOrder",
               "operations": [
-                "update"
+                "action"
               ],
-              "fields": [
-                "status"
+              "actions": [
+                "mark-partial-shipped",
+                "mark-shipped"
               ]
             },
             {

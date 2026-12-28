@@ -7,7 +7,7 @@
   },
   "entry": {
     "visible": true,
-    "kind": "core",
+    "kind": "support",
     "title": "整批分款明细"
   },
   "capabilities": {
@@ -203,7 +203,7 @@
       "span": 12,
       "hiddenInList": false,
       "hiddenInCreate": false,
-      "hiddenInUpdate": true,
+      "hiddenInUpdate": false,
       "widget": "number"
     },
     {
@@ -242,7 +242,7 @@
       "name": "createdAt",
       "showName": "创建时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -252,7 +252,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "createdBy",
@@ -274,7 +275,7 @@
       "name": "updatedAt",
       "showName": "更新时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -284,7 +285,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "updatedBy",
@@ -307,7 +309,7 @@
       "showName": "数据版本",
       "description": "",
       "type": "integer",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": true,
@@ -317,6 +319,48 @@
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
       "widget": "number"
+    }
+  ],
+  "relations": [
+    {
+      "field": "receiptBatchId",
+      "title": "收货批次",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/receiptBatch",
+      "valueField": "id",
+      "labelField": "batchNo",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "purchaseLineId",
+      "title": "采购行",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/purchaseLine",
+      "valueField": "id",
+      "labelField": "lineKey",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "spuId",
+      "title": "款式",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/spuStyle",
+      "valueField": "id",
+      "labelField": "name",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "skuId",
+      "title": "SKU",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/skuItem",
+      "valueField": "id",
+      "labelField": "skuCode",
+      "multiple": false,
+      "readonly": true
     }
   ]
 }

@@ -7,7 +7,7 @@
   },
   "entry": {
     "visible": true,
-    "kind": "core",
+    "kind": "support",
     "title": "销售订单"
   },
   "capabilities": {
@@ -115,7 +115,7 @@
       "showName": "销售单号",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -339,7 +339,7 @@
       "showName": "订单状态",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -354,7 +354,7 @@
       "name": "confirmedAt",
       "showName": "确认时间",
       "description": "",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -364,7 +364,8 @@
       "hiddenInList": false,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "confirmedBy",
@@ -386,7 +387,7 @@
       "name": "cancelledAt",
       "showName": "取消时间",
       "description": "",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -396,7 +397,8 @@
       "hiddenInList": false,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "cancelledBy",
@@ -418,7 +420,7 @@
       "name": "completedAt",
       "showName": "完成时间",
       "description": "",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -428,7 +430,8 @@
       "hiddenInList": false,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "completedBy",
@@ -450,7 +453,7 @@
       "name": "createdAt",
       "showName": "创建时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -460,7 +463,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "createdBy",
@@ -482,7 +486,7 @@
       "name": "updatedAt",
       "showName": "更新时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -492,7 +496,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "updatedBy",
@@ -515,7 +520,7 @@
       "showName": "数据版本",
       "description": "",
       "type": "integer",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": true,
@@ -525,6 +530,38 @@
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
       "widget": "number"
+    }
+  ],
+  "relations": [
+    {
+      "field": "storeId",
+      "title": "门店",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/store",
+      "valueField": "id",
+      "labelField": "name",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "warehouseId",
+      "title": "履约仓",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/warehouse",
+      "valueField": "id",
+      "labelField": "name",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "customerId",
+      "title": "客户",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/party",
+      "valueField": "id",
+      "labelField": "name",
+      "multiple": false,
+      "readonly": true
     }
   ]
 }

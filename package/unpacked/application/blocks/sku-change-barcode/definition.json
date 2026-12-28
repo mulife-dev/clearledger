@@ -1,0 +1,65 @@
+{
+  "key": "skuItem.changeBarcode",
+  "name": "变更 SKU 条码",
+  "description": "直接脚本动作：在保持 SKU 身份不变的前提下校验条码唯一性并更新现役条码（保留前导零）。",
+  "language": "go",
+  "sourceFiles": [
+    "sku-change-barcode/main.go",
+    "sku-change-barcode/validation.go"
+  ],
+  "entrypoint": {
+    "file": "sku-change-barcode/main.go",
+    "function": "block.Handle"
+  },
+  "inputs": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "触发动作标识（change-barcode）",
+      "example": "change-barcode"
+    },
+    {
+      "name": "record",
+      "type": "object",
+      "required": true,
+      "description": "当前 SKU 记录",
+      "example": {
+        "id": "401",
+        "skuCode": "SKU-401",
+        "barcode": "00123456",
+        "status": "active",
+        "version": 1
+      }
+    },
+    {
+      "name": "params",
+      "type": "object",
+      "required": true,
+      "description": "新条码参数",
+      "example": {
+        "barcode": "00654321"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mutations",
+      "type": "array",
+      "required": true,
+      "description": "SKU 条码更新变更计划",
+      "example": []
+    },
+    {
+      "name": "result",
+      "type": "object",
+      "required": false,
+      "description": "条码变更结果摘要",
+      "example": {
+        "skuId": "401",
+        "oldBarcode": "00123456",
+        "barcode": "00654321"
+      }
+    }
+  ]
+}

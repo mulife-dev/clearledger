@@ -995,8 +995,7 @@
                 "partyId",
                 "skuId",
                 "lastUnitPriceCents",
-                "lastOrderCode",
-                "version"
+                "lastOrderCode"
               ]
             },
             {
@@ -1020,6 +1019,27 @@
           ],
           "timeoutMs": 1000
         }
+      },
+      {
+        "key": "mark-partial-shipped",
+        "from": "confirmed",
+        "to": "partial_shipped",
+        "showName": "标记部分发货",
+        "description": "由出库发货动作级联标记为部分发货",
+        "tone": "default",
+        "priority": 65
+      },
+      {
+        "key": "mark-shipped",
+        "fromStates": [
+          "confirmed",
+          "partial_shipped"
+        ],
+        "to": "shipped",
+        "showName": "标记全部发货",
+        "description": "由出库发货动作级联标记为全部发货",
+        "tone": "primary",
+        "priority": 68
       },
       {
         "key": "complete",
@@ -1120,8 +1140,7 @@
                 "partyId",
                 "skuId",
                 "lastUnitPriceCents",
-                "lastOrderCode",
-                "version"
+                "lastOrderCode"
               ]
             },
             {

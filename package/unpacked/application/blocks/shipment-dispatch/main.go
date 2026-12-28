@@ -278,19 +278,19 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 				break
 			}
 		}
+		nextAction := "mark-partial-shipped"
 		nextStatus := "partial_shipped"
 		if allDone {
+			nextAction = "mark-shipped"
 			nextStatus = "shipped"
 		}
 		if toStringVal(so["status"]) != nextStatus {
 			mutations = append(mutations, map[string]any{
 				"entity":          "/clearLedger/salesOrder",
-				"operation":       "update",
+				"operation":       "action",
+				"action":          nextAction,
 				"id":              soID,
 				"expectedVersion": toStringVal(so["version"]),
-				"fields": map[string]any{
-					"status": nextStatus,
-				},
 			})
 		}
 	}

@@ -530,8 +530,7 @@
     "immutable": [
       "lineKey",
       "salesOrderId",
-      "skuId",
-      "qty"
+      "skuId"
     ],
     "audit": {
       "createdAtField": "createdAt",

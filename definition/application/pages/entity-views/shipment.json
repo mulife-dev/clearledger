@@ -7,7 +7,7 @@
   },
   "entry": {
     "visible": true,
-    "kind": "core",
+    "kind": "support",
     "title": "出库包裹单"
   },
   "capabilities": {
@@ -105,7 +105,7 @@
       "showName": "包裹单号",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -265,7 +265,7 @@
       "showName": "包裹状态",
       "description": "",
       "type": "string",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": true,
       "sortable": true,
@@ -280,7 +280,7 @@
       "name": "dispatchedAt",
       "showName": "出库时间",
       "description": "",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -290,7 +290,8 @@
       "hiddenInList": false,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "dispatchedBy",
@@ -312,7 +313,7 @@
       "name": "signedAt",
       "showName": "签收时间",
       "description": "",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -322,7 +323,8 @@
       "hiddenInList": false,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "signedBy",
@@ -344,7 +346,7 @@
       "name": "createdAt",
       "showName": "创建时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -354,7 +356,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "createdBy",
@@ -376,7 +379,7 @@
       "name": "updatedAt",
       "showName": "更新时间",
       "description": "系统自动维护的审计字段，不可由客户端直接提交",
-      "type": "datetime",
+      "type": "string",
       "required": false,
       "readonly": true,
       "searchable": false,
@@ -386,7 +389,8 @@
       "hiddenInList": true,
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
-      "widget": "datetime"
+      "widget": "datetime",
+      "format": "date-time"
     },
     {
       "name": "updatedBy",
@@ -409,7 +413,7 @@
       "showName": "数据版本",
       "description": "",
       "type": "integer",
-      "required": false,
+      "required": true,
       "readonly": true,
       "searchable": false,
       "sortable": true,
@@ -419,6 +423,28 @@
       "hiddenInCreate": true,
       "hiddenInUpdate": true,
       "widget": "number"
+    }
+  ],
+  "relations": [
+    {
+      "field": "storeId",
+      "title": "门店",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/store",
+      "valueField": "id",
+      "labelField": "name",
+      "multiple": false,
+      "readonly": true
+    },
+    {
+      "field": "warehouseId",
+      "title": "发货仓",
+      "mode": "reference",
+      "targetEntity": "/clearLedger/warehouse",
+      "valueField": "id",
+      "labelField": "name",
+      "multiple": false,
+      "readonly": true
     }
   ]
 }

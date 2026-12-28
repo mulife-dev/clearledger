@@ -19,6 +19,5 @@
     "parameter": "id"
   },
   "authorization": "validated-tenant-and-instance-and-entity-permissions",
-  "instanceScope": "current-installation",
-  "pagination": null
+  "instanceScope": "current-installation"
 }

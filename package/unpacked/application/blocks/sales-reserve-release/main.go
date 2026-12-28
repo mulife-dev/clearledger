@@ -433,7 +433,6 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 					"skuId":              map[string]any{"id": skuID},
 					"lastUnitPriceCents": price,
 					"lastOrderCode":      seqBase,
-					"version":            int64(1),
 				},
 			})
 		}

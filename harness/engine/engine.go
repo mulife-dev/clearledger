@@ -21,6 +21,7 @@ type WriteTargetRule struct {
 	Entity     string   `json:"entity"`
 	Operations []string `json:"operations"`
 	Fields     []string `json:"fields"`
+	Actions    []string `json:"actions"`
 }
 
 // EffectContract mirrors magic.script-action-effect/v1 binding on an action.
@@ -51,22 +52,30 @@ type CallScope struct {
 	maxQ    int
 }
 
+type actionTransition struct {
+	stateField string
+	fromStates map[string]bool
+	to         string
+}
+
 // Runtime simulates magicBase's deterministic ScriptActionEffect runtime.
 type Runtime struct {
-	mu        sync.Mutex
-	tables    map[string]map[string]map[string]any
-	nextID    map[string]int64
-	contracts map[string]EffectContract // key: "entity/action" or "app:<action>"
-	receipts  map[string]Receipt
+	mu          sync.Mutex
+	tables      map[string]map[string]map[string]any
+	nextID      map[string]int64
+	contracts   map[string]EffectContract   // key: "entity:action" or "app:<action>"
+	actionTrans map[string]actionTransition // key: "entity:action"
+	receipts    map[string]Receipt
 }
 
 // NewRuntime creates an empty runtime and loads contracts from clearledger definition JSON.
 func NewRuntime(rootDir string) (*Runtime, error) {
 	rt := &Runtime{
-		tables:    map[string]map[string]map[string]any{},
-		nextID:    map[string]int64{},
-		contracts: map[string]EffectContract{},
-		receipts:  map[string]Receipt{},
+		tables:      map[string]map[string]map[string]any{},
+		nextID:      map[string]int64{},
+		contracts:   map[string]EffectContract{},
+		actionTrans: map[string]actionTransition{},
+		receipts:    map[string]Receipt{},
 	}
 	if err := rt.loadContracts(rootDir); err != nil {
 		return nil, err
@@ -92,8 +101,13 @@ func (rt *Runtime) loadContracts(rootDir string) error {
 			Name       string `json:"name"`
 			PkgPath    string `json:"pkgPath"`
 			WriteRules struct {
+				State struct {
+					Field string `json:"field"`
+				} `json:"state"`
 				Actions []struct {
 					Key          string          `json:"key"`
+					FromStates   []string        `json:"fromStates"`
+					To           string          `json:"to"`
 					ScriptEffect *EffectContract `json:"scriptEffect"`
 				} `json:"actions"`
 			} `json:"writeRules"`
@@ -102,8 +116,20 @@ func (rt *Runtime) loadContracts(rootDir string) error {
 			return fmt.Errorf("parse %s: %w", e.Name(), err)
 		}
 		for _, a := range doc.WriteRules.Actions {
+			key := doc.PkgPath + "/" + doc.Name + ":" + a.Key
 			if a.ScriptEffect != nil {
-				rt.contracts[doc.PkgPath+"/"+doc.Name+":"+a.Key] = *a.ScriptEffect
+				rt.contracts[key] = *a.ScriptEffect
+			}
+			if doc.WriteRules.State.Field != "" && a.To != "" {
+				from := make(map[string]bool, len(a.FromStates))
+				for _, fs := range a.FromStates {
+					from[fs] = true
+				}
+				rt.actionTrans[key] = actionTransition{
+					stateField: doc.WriteRules.State.Field,
+					fromStates: from,
+					to:         a.To,
+				}
 			}
 		}
 	}
@@ -420,8 +446,9 @@ func (rt *Runtime) ExecuteAction(
 
 	// Build write target lookup
 	wtByEntity := map[string]struct {
-		ops    map[string]bool
-		fields map[string]bool
+		ops     map[string]bool
+		fields  map[string]bool
+		actions map[string]bool
 	}{}
 	for _, wt := range contract.WriteTargets {
 		ops := map[string]bool{}
@@ -432,10 +459,15 @@ func (rt *Runtime) ExecuteAction(
 		for _, f := range wt.Fields {
 			flds[f] = true
 		}
+		acts := map[string]bool{}
+		for _, a := range wt.Actions {
+			acts[a] = true
+		}
 		wtByEntity[wt.Entity] = struct {
-			ops    map[string]bool
-			fields map[string]bool
-		}{ops: ops, fields: flds}
+			ops     map[string]bool
+			fields  map[string]bool
+			actions map[string]bool
+		}{ops: ops, fields: flds, actions: acts}
 	}
 
 	// Short atomic transaction: snapshot, validate & apply all mutations, rollback on any error.
@@ -541,6 +573,33 @@ func (rt *Runtime) ExecuteAction(
 				}
 				row[fk] = next
 			}
+			row["version"] = curVer + 1
+		case "action":
+			id := fmt.Sprint(m["id"])
+			actKey := strings.TrimSpace(fmt.Sprint(m["action"]))
+			expVer := strings.TrimSpace(fmt.Sprint(m["expectedVersion"]))
+			if actKey == "" || !wt.actions[actKey] {
+				return rollback(fmt.Errorf("ERR_WRITE_ACTION_DENIED: action %s on %s not permitted", actKey, ent))
+			}
+			row, exists := rt.table(ent)[id]
+			if !exists {
+				return rollback(fmt.Errorf("ERR_NOT_FOUND: action %s id=%s", ent, id))
+			}
+			curVer, _ := toInt64(row["version"])
+			if expVer == "" || expVer != strconv.FormatInt(curVer, 10) {
+				return rollback(fmt.Errorf("ERR_VERSION_CONFLICT: %s id=%s expected=%s actual=%d", ent, id, expVer, curVer))
+			}
+			tr, hasTr := rt.actionTrans[ent+":"+actKey]
+			if !hasTr {
+				return rollback(fmt.Errorf("ERR_ACTION_NOT_FOUND: transition %s:%s not declared", ent, actKey))
+			}
+			if len(tr.fromStates) > 0 {
+				curState := strings.TrimSpace(fmt.Sprint(row[tr.stateField]))
+				if !tr.fromStates[curState] {
+					return rollback(fmt.Errorf("ERR_INVALID_STATE: %s id=%s state=%s cannot execute %s", ent, id, curState, actKey))
+				}
+			}
+			row[tr.stateField] = tr.to
 			row["version"] = curVer + 1
 		}
 	}

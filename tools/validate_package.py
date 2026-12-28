@@ -28,7 +28,8 @@ UNPACKED_DIR = PKG_DIR / "unpacked"
 
 VALID_SCALARS = {"string", "int64", "float64", "boolean", "datetime"}
 VALID_CONSTRAINT_TOKENS = {"req", "max", "min", "range", "in", "re", "ro", "wo"}
-ALLOWED_MUTATION_OPS = {"insert", "update", "adjust"}
+ALLOWED_MUTATION_OPS = {"insert", "update", "adjust", "action"}
+VALID_ENTRY_KINDS = {"", "main", "support", "embedded"}
 
 # Fields where numeric zero or empty is valid and MUST NOT carry req.
 ZERO_ALLOWED_FIELDS = {
@@ -136,6 +137,8 @@ def validate() -> list[str]:
 
     # 2. Load & validate function blocks
     blocks_idx = json.loads((BLK_DIR / "index.json").read_text(encoding="utf-8"))
+    if len(blocks_idx["definitions"]) != 12:
+        fail(errors, f"Expected 12 function blocks, got {len(blocks_idx['definitions'])}")
     block_keys: set[str] = set()
     for entry in blocks_idx["definitions"]:
         bkey = entry["key"]
@@ -171,6 +174,40 @@ def validate() -> list[str]:
                         "github.com/muidea/magicBase/internal/modules/blocks/interpreter/pkg/helper",
                     }:
                         fail(errors, f"{sf}: unexpected import {imp!r}")
+
+    # Precompute server-injected / system-managed fields and declared action keys per entity
+    server_injected: dict[str, set[str]] = {}
+    protected_fields: dict[str, set[str]] = {}
+    declared_action_keys: dict[str, set[str]] = {}
+    for name, ent in entities.items():
+        inj: set[str] = set()
+        prot: set[str] = set()
+        for blk in ent.get("blockInfo", []):
+            if blk.get("key") == "codeGenerator":
+                bf = ((blk.get("stageInfo") or {}).get("functions") or {}).get("insert", {}).get("bindField")
+                if bf:
+                    inj.add(bf)
+                    prot.add(bf)
+        wr_e = ent.get("writeRules") or {}
+        if wr_e.get("versionField"):
+            prot.add(wr_e["versionField"])
+        for af in (wr_e.get("audit") or {}).values():
+            prot.add(af)
+        for comp in wr_e.get("computed", []):
+            if comp.get("targetField"):
+                inj.add(comp["targetField"])
+                prot.add(comp["targetField"])
+        if (wr_e.get("state") or {}).get("field"):
+            prot.add(wr_e["state"]["field"])
+        act_keys: set[str] = set()
+        for a in wr_e.get("actions", []):
+            act_keys.add(a["key"])
+            for mk in ("timeField", "subjectField"):
+                if a.get(mk):
+                    prot.add(a[mk])
+        server_injected[name] = inj
+        protected_fields[name] = prot
+        declared_action_keys[name] = act_keys
 
     # 3. Validate writeRules & ScriptActionEffect bindings
     declared_eas: set[tuple[str, str]] = set()
@@ -227,13 +264,29 @@ def validate() -> list[str]:
             if when and when.get("field") not in fmap:
                 fail(errors, f"{name}.assertions.{asn.get('key')}: missing when.field {when.get('field')}")
 
+        for imf in wr.get("immutable", []):
+            if imf not in fmap:
+                fail(errors, f"{name}.immutable: missing field {imf!r}")
+            else:
+                ft = fmap[imf]["type"]
+                tname = ft["name"]
+                is_ptr = bool(ft["isPtr"])
+                ok_string = tname == "string" and not is_ptr
+                ok_rel = tname in entities and is_ptr
+                if not (ok_string or ok_rel):
+                    fail(errors, f"{name}.immutable: field {imf!r} ({tname}, isPtr={is_ptr}) must be non-pointer string or pointer relation")
+
         for group in wr.get("anyNonNull", []):
             if not isinstance(group, list) or len(group) < 2:
                 fail(errors, f"{name}.anyNonNull: group must list >= 2 fields")
                 continue
             for gf in group:
-                if gf not in fmap or not fmap[gf]["type"]["isPtr"]:
-                    fail(errors, f"{name}.anyNonNull: field {gf!r} must exist and be nullable (isPtr)")
+                if gf not in fmap:
+                    fail(errors, f"{name}.anyNonNull: field {gf!r} missing")
+                else:
+                    ft = fmap[gf]["type"]
+                    if not (ft["isPtr"] and ft["name"] in {"float32", "float64"}):
+                        fail(errors, f"{name}.anyNonNull: field {gf!r} must be nullable float32/float64")
 
         valid_check_ops = {"lt", "lte", "notNull", "null", "nonBlank"}
         for chk in wr.get("checks", []):
@@ -261,13 +314,29 @@ def validate() -> list[str]:
                         valid_states = set(tok[3:].split(":"))
             if state_cfg["initial"] not in valid_states:
                 fail(errors, f"{name}: initial state {state_cfg['initial']} not in enum {valid_states}")
+            for tr in state_cfg.get("transitions", []):
+                if tr.get("from") == tr.get("to"):
+                    fail(errors, f"{name}.state.transitions: forbidden self-transition {tr.get('from')!r} -> {tr.get('to')!r}")
 
         for act in wr.get("actions", []):
             akey = act["key"]
             declared_eas.add((f"{pkg_path}/{name}", akey))
-            if act.get("to") not in ("", None) and valid_states and act["to"] not in valid_states:
-                fail(errors, f"{name}.{akey}: to state {act['to']} not in {valid_states}")
+            to_state = act.get("to")
+            if to_state not in ("", None):
+                if valid_states and to_state not in valid_states:
+                    fail(errors, f"{name}.{akey}: to state {to_state} not in {valid_states}")
+                if act.get("from") == to_state:
+                    fail(errors, f"{name}.{akey}: forbidden self-transition {act.get('from')!r} -> {to_state!r}")
+                for fs in act.get("fromStates", []):
+                    if fs == to_state:
+                        fail(errors, f"{name}.{akey}: forbidden self-transition {fs!r} -> {to_state!r}")
             eff = act.get("scriptEffect")
+            if to_state in ("", None):
+                if not eff:
+                    fail(errors, f"{name}.{akey}: direct script action (to='') must declare scriptEffect")
+                for forbidden_k in ("inputFields", "nonBlankInputs", "subjectField", "timeField"):
+                    if act.get(forbidden_k):
+                        fail(errors, f"{name}.{akey}: direct script action forbids {forbidden_k!r}")
             if eff:
                 if eff["scriptKey"] not in block_keys:
                     fail(errors, f"{name}.{akey}: unknown scriptKey {eff['scriptKey']}")
@@ -280,12 +349,22 @@ def validate() -> list[str]:
                     if wn not in entities:
                         fail(errors, f"{name}.{akey}: unknown writeTarget {wt['entity']}")
                         continue
-                    for op in wt["operations"]:
+                    ops = wt.get("operations", [])
+                    for op in ops:
                         if op not in ALLOWED_MUTATION_OPS:
                             fail(errors, f"{name}.{akey}: forbidden mutation op {op!r} on {wn}")
-                    for wf in wt["fields"]:
+                    if "action" in ops:
+                        wt_acts = wt.get("actions") or []
+                        if not wt_acts:
+                            fail(errors, f"{name}.{akey}: writeTarget {wn} operation 'action' requires non-empty actions list")
+                        for wact in wt_acts:
+                            if wact not in declared_action_keys[wn]:
+                                fail(errors, f"{name}.{akey}: writeTarget {wn} references undeclared action {wact!r}")
+                    for wf in wt.get("fields", []):
                         if wf not in field_map_by_ent[wn]:
                             fail(errors, f"{name}.{akey}: unknown writeTarget field {wn}.{wf}")
+                        elif wf in protected_fields[wn]:
+                            fail(errors, f"{name}.{akey}: writeTarget field {wn}.{wf} is system/state-managed and forbidden")
 
     # 4. Validate metadata CAS authorization & SHA-256 role keys
     auth = meta["authorization"]
@@ -392,22 +471,9 @@ def validate() -> list[str]:
         if len(ds.get("groupBy", [])) > 4:
             fail(errors, f"DataSource {ds['key']}: groupBy > 4")
 
-    # Precompute server-injected fields (codeGenerator.bindField & computed.targetField)
-    server_injected: dict[str, set[str]] = {}
-    for name, ent in entities.items():
-        s: set[str] = set()
-        for blk in ent.get("blockInfo", []):
-            if blk.get("key") == "codeGenerator":
-                bf = ((blk.get("stageInfo") or {}).get("functions") or {}).get("insert", {}).get("bindField")
-                if bf:
-                    s.add(bf)
-        for comp in (ent.get("writeRules") or {}).get("computed", []):
-            if comp.get("targetField"):
-                s.add(comp["targetField"])
-        server_injected[name] = s
-
     covered_entities: set[str] = set()
     wired_actions: set[tuple[str, str]] = set()
+    forms_by_ent: dict[str, list[tuple[str, str]]] = {}
     for pg in pages_list:
         for ta in pg.get("toolbarActions", []):
             if ta not in meta_aas:
@@ -436,6 +502,7 @@ def validate() -> list[str]:
                 if not ent_name or ent_name not in entities:
                     fail(errors, f"Page {pg['key']}.{comp['key']}: invalid entity-form entity {ent_path!r}")
                 else:
+                    forms_by_ent.setdefault(ent_name, []).append((props.get("mode", ""), props.get("recordSource", "")))
                     fmap = field_map_by_ent[ent_name]
                     for sec in props.get("sections", []):
                         for fld in sec.get("fields", []):
@@ -474,6 +541,42 @@ def validate() -> list[str]:
     actual_ev = set(ev_entries.keys())
     if actual_ev != expected_ev:
         fail(errors, f"entityViews mismatch: missing={expected_ev - actual_ev}, extra={actual_ev - expected_ev}")
+    for ek, ev in sorted(ev_entries.items()):
+        ename = ek.split("/")[-1]
+        kind = (ev.get("entry") or {}).get("kind", "")
+        if kind not in VALID_ENTRY_KINDS:
+            fail(errors, f"entityView {ek}: invalid entry.kind {kind!r} (allowed: {sorted(VALID_ENTRY_KINDS)})")
+        fmap = field_map_by_ent.get(ename, {})
+        rel_fields = {r["field"] for r in ev.get("relations", [])}
+        for evf in ev.get("fields", []):
+            fn = evf["name"]
+            if evf.get("type") == "datetime":
+                fail(errors, f"entityView {ek}.{fn}: forbidden type 'datetime' (must be string/date-time)")
+            ef = fmap.get(fn)
+            if not ef:
+                continue
+            ft = ef["type"]["name"]
+            if ft == "datetime":
+                if evf.get("type") != "string" or evf.get("format") != "date-time" or evf.get("widget") != "datetime":
+                    fail(errors, f"entityView {ek}.{fn}: datetime field must map to type=string, format=date-time, widget=datetime")
+            if ft in entities:
+                if fn not in rel_fields:
+                    fail(errors, f"entityView {ek}.{fn}: relation field missing from entityView.relations")
+                if evf.get("sortable") is not False:
+                    fail(errors, f"entityView {ek}.{fn}: relation field must have sortable=false")
+            tok_keys = [t.split("=")[0] for t in ef["spec"].get("constraint", "").split(",") if t]
+            expected_req = "req" in tok_keys
+            if bool(evf.get("required")) != expected_req:
+                fail(errors, f"entityView {ek}.{fn}: required={evf.get('required')} != constraint req={expected_req}")
+
+    for ename, acts in sorted((pages_index.get("actions") or {}).items()):
+        fs = forms_by_ent.get(ename, [])
+        for a in acts:
+            if a == "create" and not any(m != "update" for m, _ in fs):
+                fail(errors, f"pages.actions {ename}.create: missing matching entity-form consumer")
+            if a == "update" and not any(m != "create" and bool(rs) for m, rs in fs):
+                fail(errors, f"pages.actions {ename}.update: missing matching entity-form update consumer with recordSource")
+
     if covered_entities != expected_ev:
         fail(errors, f"Entities missing page components: {sorted(expected_ev - covered_entities)}")
     if wired_actions != declared_eas:
@@ -529,6 +632,8 @@ def validate() -> list[str]:
     for k in ("modelDigest", "artifactDigest", "pageDigest", "functionBlocksDigest"):
         if pkg_manifest["content"][k] != src_checks[k]:
             fail(errors, f"Digest mismatch {k}: manifest vs source-checks")
+    if assets_idx.get("files") and pkg_manifest["content"]["artifactDigest"] == pkg_manifest["content"]["modelDigest"]:
+        fail(errors, "package.json artifactDigest must differ from modelDigest when assets are present")
 
     # Verify sourceSHA256 covers current definition/ bytes
     for rel, expected_h in src_checks["sourceSHA256"].items():

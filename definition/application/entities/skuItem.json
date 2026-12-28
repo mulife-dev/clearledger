@@ -548,10 +548,6 @@
       "transitions": [
         {
           "from": "active",
-          "to": "active"
-        },
-        {
-          "from": "active",
           "to": "archived"
         }
       ]
@@ -559,22 +555,43 @@
     "actions": [
       {
         "key": "change-barcode",
-        "from": "active",
-        "to": "active",
-        "inputFields": [
-          "barcode"
-        ],
-        "nonBlankInputs": [
-          "barcode"
-        ],
+        "to": "",
         "showName": "变更条码",
-        "description": "变更现役条码而不改变 SKU 身份",
+        "description": "直接脚本动作：变更现役条码而不改变 SKU 身份（保留前导零）",
         "tone": "default",
         "priority": 60,
+        "parameters": [
+          {
+            "name": "barcode",
+            "showName": "新条码",
+            "type": "string",
+            "required": true,
+            "placeholder": "例如 00123456（保留前导零）"
+          }
+        ],
         "confirm": {
           "required": true,
           "title": "确认变更条码",
           "message": "历史单据将保留原 SKU 身份，新条码立即生效，是否继续？"
+        },
+        "scriptEffect": {
+          "apiVersion": "magic.script-action-effect/v1",
+          "scriptKey": "skuItem.changeBarcode",
+          "allowedReadEntities": [
+            "/clearLedger/skuItem"
+          ],
+          "writeTargets": [
+            {
+              "entity": "/clearLedger/skuItem",
+              "operations": [
+                "update"
+              ],
+              "fields": [
+                "barcode"
+              ]
+            }
+          ],
+          "timeoutMs": 1000
         }
       }
     ]

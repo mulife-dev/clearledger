@@ -16,7 +16,7 @@
       "key": "po-table",
       "type": "entity-table",
       "dataSources": [
-        "R-purchaseOrder"
+        "R-purchaseOrder-board"
       ],
       "layout": {
         "order": 1,
@@ -33,6 +33,9 @@
           "bizDate",
           "totalAmountCents",
           "settledCents",
+          "status"
+        ],
+        "filters": [
           "status"
         ],
         "actions": [
@@ -66,8 +69,8 @@
       "key": "po-board",
       "type": "grouped-board",
       "dataSources": [
-        "R-purchaseOrder",
-        "G-po-status"
+        "R-purchaseOrder-board",
+        "G-po-board"
       ],
       "layout": {
         "order": 2,

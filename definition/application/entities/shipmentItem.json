@@ -278,8 +278,7 @@
     "immutable": [
       "itemKey",
       "shipmentId",
-      "salesLineId",
-      "qty"
+      "salesLineId"
     ],
     "audit": {
       "createdAtField": "createdAt",

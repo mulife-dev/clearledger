@@ -641,15 +641,9 @@
     "actions": [
       {
         "key": "allocate",
-        "fromStates": [
-          "open",
-          "partial"
-        ],
-        "to": "partial",
-        "timeField": "allocatedAt",
-        "subjectField": "allocatedBy",
+        "to": "",
         "showName": "提交分款入库",
-        "description": "校验分款守恒并将新增正品/残次过账入库（防重复）",
+        "description": "直接脚本动作：校验分款守恒并将新增正品/残次过账入库（防重复）",
         "tone": "primary",
         "priority": 95,
         "scriptEffect": {
@@ -696,8 +690,7 @@
                 "negativeDebtQty",
                 "movingAvgCostCents",
                 "costStatus",
-                "status",
-                "version"
+                "status"
               ]
             },
             {
@@ -807,8 +800,7 @@
                 "negativeDebtQty",
                 "movingAvgCostCents",
                 "costStatus",
-                "status",
-                "version"
+                "status"
               ]
             },
             {

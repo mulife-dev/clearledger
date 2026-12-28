@@ -7,10 +7,10 @@
   "entityCount": 31,
   "fieldCount": 483,
   "pageCount": 59,
-  "dataSourceCount": 69,
-  "entityActionCount": 31,
+  "dataSourceCount": 73,
+  "entityActionCount": 33,
   "appActionCount": 1,
-  "functionBlockCount": 11,
+  "functionBlockCount": 12,
   "sourceReady": true,
   "liveValidation": "not-run",
   "limitations": [

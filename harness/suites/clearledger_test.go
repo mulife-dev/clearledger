@@ -20,6 +20,7 @@ import (
 	salespreviewquote "github.com/muidea/magicBase/blocks/sales_preview_quote"
 	salesreserverel "github.com/muidea/magicBase/blocks/sales_reserve_release"
 	shipmentdispatch "github.com/muidea/magicBase/blocks/shipment_dispatch"
+	skuchangebarcode "github.com/muidea/magicBase/blocks/sku_change_barcode"
 	"github.com/muidea/magicBase/internal/harness/engine"
 )
 
@@ -137,7 +138,7 @@ func Test02_PeriodLockBlocksAllPostingBlocks(t *testing.T) {
 		{"opening", func() error { _, e := rt.ExecuteAction(context.Background(), "", "/clearLedger/openingStockBatch", "1001", "commit", nil, openingcommit.Handle, "committed", "status"); return e }},
 		{"purchase", func() error { _, e := rt.ExecuteAction(context.Background(), "", "/clearLedger/purchaseOrder", "2001", "confirm", nil, purchaseconfirm.Handle, "confirmed", "status"); return e }},
 		{"price-patch", func() error { _, e := rt.ExecuteAction(context.Background(), "", "/clearLedger/purchaseLine", "2101", "patch-unit-price", map[string]any{"unitPriceCents": int64(9000), "bizDate": "2026-11-30"}, purchasepricepatch.Handle, "", ""); return e }},
-		{"receipt", func() error { _, e := rt.ExecuteAction(context.Background(), "", "/clearLedger/receiptBatch", "2201", "allocate", nil, receiptallocate.Handle, "partial", "status"); return e }},
+		{"receipt", func() error { _, e := rt.ExecuteAction(context.Background(), "", "/clearLedger/receiptBatch", "2201", "allocate", nil, receiptallocate.Handle, "", ""); return e }},
 		{"sales", func() error { _, e := rt.ExecuteAction(context.Background(), "", "/clearLedger/salesOrder", "3001", "confirm", nil, salesreserverel.Handle, "confirmed", "status"); return e }},
 		{"shipment", func() error { _, e := rt.ExecuteAction(context.Background(), "", "/clearLedger/shipment", "4001", "dispatch", nil, shipmentdispatch.Handle, "dispatched", "status"); return e }},
 		{"after-sales", func() error { _, e := rt.ExecuteAction(context.Background(), "", "/clearLedger/afterSalesOrder", "5001", "inspect-goods", nil, aftersalesinspect.Handle, "inspected", "goodsStatus"); return e }},
@@ -201,7 +202,7 @@ func Test04_ReceiptConservationAndAntiDoubleStock_Invariant2(t *testing.T) {
 	rt.Seed("receiptAllocation", map[string]any{"id": "2303", "receiptBatchId": "2201", "skuId": "401", "allocStatus": "overage", "qty": int64(2), "stockedApplied": false})
 	rt.Seed("receiptAllocation", map[string]any{"id": "2304", "receiptBatchId": "2201", "skuId": "401", "allocStatus": "shortage", "qty": int64(3), "stockedApplied": false})
 
-	_, err := rt.ExecuteAction(context.Background(), "op-rb-1", "/clearLedger/receiptBatch", "2201", "allocate", nil, receiptallocate.Handle, "partial", "status")
+	_, err := rt.ExecuteAction(context.Background(), "op-rb-1", "/clearLedger/receiptBatch", "2201", "allocate", nil, receiptallocate.Handle, "", "")
 	if err != nil {
 		t.Fatalf("first allocate failed: %v", err)
 	}
@@ -223,7 +224,7 @@ func Test04_ReceiptConservationAndAntiDoubleStock_Invariant2(t *testing.T) {
 	// Over-allocation must reject with ERR_OVER_ALLOCATION
 	rt.Seed("receiptBatch", map[string]any{"id": "2202", "batchNo": "RB-BAD", "purchaseOrderId": "2001", "storeId": "101", "warehouseId": "201", "actualArrivedQty": int64(5), "bizDate": "2026-12-24", "status": "open"})
 	rt.Seed("receiptAllocation", map[string]any{"id": "2310", "receiptBatchId": "2202", "skuId": "401", "allocStatus": "good_stocked", "qty": int64(6), "stockedApplied": false})
-	_, err = rt.ExecuteAction(context.Background(), "", "/clearLedger/receiptBatch", "2202", "allocate", nil, receiptallocate.Handle, "partial", "status")
+	_, err = rt.ExecuteAction(context.Background(), "", "/clearLedger/receiptBatch", "2202", "allocate", nil, receiptallocate.Handle, "", "")
 	if err == nil || !strings.Contains(err.Error(), "ERR_OVER_ALLOCATION") {
 		t.Fatalf("expected ERR_OVER_ALLOCATION, got %v", err)
 	}
@@ -684,5 +685,38 @@ func Test18_PurchaseMixedPricePoolAndUnpricedLines(t *testing.T) {
 	sup, _ := rt.Get("party", "501")
 	if mustInt64(t, sup, "apBalanceCents") != 240000 {
 		t.Fatalf("expected AP=240000 (excluding unpriced line), got %v", sup["apBalanceCents"])
+	}
+}
+
+func Test19_SkuChangeBarcodeDirectAction(t *testing.T) {
+	rt := mustRuntime(t)
+	seedBase(t, rt, false, "")
+	rt.Seed("skuItem", map[string]any{"id": "403", "skuCode": "SKU-403", "spuId": "301", "colorName": "黑", "sizeSystem": "alpha", "sizeRaw": "S", "barcode": "00999888", "status": "active"})
+	rt.Seed("skuItem", map[string]any{"id": "404", "skuCode": "SKU-404", "spuId": "301", "colorName": "灰", "sizeSystem": "alpha", "sizeRaw": "XL", "status": "archived"})
+	rt.Seed("skuItem", map[string]any{"id": "401", "skuCode": "SKU-401", "spuId": "301", "colorName": "米白", "sizeSystem": "alpha", "sizeRaw": "M", "barcode": "00111222", "status": "active"})
+
+	// Leading-zero preservation on active SKU.
+	rcpt, err := rt.ExecuteAction(context.Background(), "op-bc-1", "/clearLedger/skuItem", "401", "change-barcode", map[string]any{"barcode": "00123456"}, skuchangebarcode.Handle, "", "")
+	if err != nil {
+		t.Fatalf("change-barcode failed: %v", err)
+	}
+	if rcpt.Result["barcode"] != "00123456" || rcpt.Result["oldBarcode"] != "00111222" {
+		t.Fatalf("unexpected barcode result: %+v", rcpt.Result)
+	}
+	sku, _ := rt.Get("skuItem", "401")
+	if sku["barcode"] != "00123456" || sku["status"] != "active" {
+		t.Fatalf("sku barcode not updated cleanly: %+v", sku)
+	}
+
+	// Duplicate active barcode rejected.
+	_, err = rt.ExecuteAction(context.Background(), "", "/clearLedger/skuItem", "401", "change-barcode", map[string]any{"barcode": "00999888"}, skuchangebarcode.Handle, "", "")
+	if err == nil || !strings.Contains(err.Error(), "ERR_INVALID_INPUT") {
+		t.Fatalf("expected duplicate barcode error, got %v", err)
+	}
+
+	// Archived SKU rejected.
+	_, err = rt.ExecuteAction(context.Background(), "", "/clearLedger/skuItem", "404", "change-barcode", map[string]any{"barcode": "00777666"}, skuchangebarcode.Handle, "", "")
+	if err == nil || !strings.Contains(err.Error(), "ERR_INVALID_STATE") {
+		t.Fatalf("expected ERR_INVALID_STATE on archived SKU, got %v", err)
 	}
 }

@@ -324,9 +324,7 @@
     "immutable": [
       "lineKey",
       "batchId",
-      "skuId",
-      "qty",
-      "unitCostCents"
+      "skuId"
     ],
     "audit": {
       "createdAtField": "createdAt",

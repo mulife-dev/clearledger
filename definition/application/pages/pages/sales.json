@@ -16,7 +16,7 @@
       "key": "so-table",
       "type": "entity-table",
       "dataSources": [
-        "R-salesOrder"
+        "R-salesOrder-board"
       ],
       "layout": {
         "order": 1,
@@ -35,10 +35,15 @@
           "settledCents",
           "status"
         ],
+        "filters": [
+          "status"
+        ],
         "actions": [
           "salesOrder.preview-quote",
           "salesOrder.park",
           "salesOrder.confirm",
+          "salesOrder.mark-partial-shipped",
+          "salesOrder.mark-shipped",
           "salesOrder.complete",
           "salesOrder.cancel"
         ],
@@ -75,8 +80,8 @@
       "key": "so-board",
       "type": "grouped-board",
       "dataSources": [
-        "R-salesOrder",
-        "G-sales-status"
+        "R-salesOrder-board",
+        "G-sales-board"
       ],
       "layout": {
         "order": 2,
@@ -99,6 +104,8 @@
           "salesOrder.preview-quote",
           "salesOrder.park",
           "salesOrder.confirm",
+          "salesOrder.mark-partial-shipped",
+          "salesOrder.mark-shipped",
           "salesOrder.complete",
           "salesOrder.cancel"
         ]
