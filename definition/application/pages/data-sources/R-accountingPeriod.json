@@ -1,0 +1,26 @@
+{
+  "key": "R-accountingPeriod",
+  "entity": "/clearLedger/accountingPeriod",
+  "mode": "list",
+  "fields": [
+    "id",
+    "periodKey",
+    "storeId",
+    "lockBeforeDate",
+    "status",
+    "version"
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": {
+    "mode": "cursor",
+    "defaultPageSize": 20,
+    "maxPageSize": 100
+  },
+  "orderBy": [
+    {
+      "field": "id",
+      "direction": "asc"
+    }
+  ]
+}

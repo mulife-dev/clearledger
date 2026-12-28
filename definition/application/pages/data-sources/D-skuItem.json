@@ -1,0 +1,27 @@
+{
+  "key": "D-skuItem",
+  "entity": "/clearLedger/skuItem",
+  "mode": "detail",
+  "fields": [
+    "id",
+    "skuCode",
+    "spuId",
+    "colorName",
+    "colorFamily",
+    "sizeSystem",
+    "sizeRaw",
+    "sizeNorm",
+    "unit",
+    "barcode",
+    "supplierSupplyStatus",
+    "status",
+    "version"
+  ],
+  "record": {
+    "idField": "id",
+    "parameter": "id"
+  },
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

@@ -372,6 +372,22 @@
       "createdByField": "createdBy",
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
-    }
+    },
+    "references": [
+      {
+        "field": "storeId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "skuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ]
   }
 }

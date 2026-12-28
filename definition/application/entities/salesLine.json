@@ -512,7 +512,7 @@
       },
       {
         "key": "update",
-        "enabled": true
+        "enabled": false
       },
       {
         "key": "delete",
@@ -528,7 +528,10 @@
     "appendOnly": false,
     "versionField": "version",
     "immutable": [
-      "lineKey"
+      "lineKey",
+      "salesOrderId",
+      "skuId",
+      "qty"
     ],
     "audit": {
       "createdAtField": "createdAt",
@@ -536,6 +539,35 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "skuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "key": "shipped-lte-qty",
+        "field": "shippedQty",
+        "operator": "lte",
+        "otherField": "qty"
+      },
+      {
+        "key": "cancelled-lte-qty",
+        "field": "cancelledQty",
+        "operator": "lte",
+        "otherField": "qty"
+      },
+      {
+        "key": "returned-lte-shipped",
+        "field": "returnedQty",
+        "operator": "lte",
+        "otherField": "shippedQty"
+      }
+    ],
     "computed": [
       {
         "targetField": "lineSubtotalCents",

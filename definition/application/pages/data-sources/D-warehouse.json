@@ -1,0 +1,21 @@
+{
+  "key": "D-warehouse",
+  "entity": "/clearLedger/warehouse",
+  "mode": "detail",
+  "fields": [
+    "id",
+    "warehouseCode",
+    "name",
+    "address",
+    "ledgerSeq",
+    "status",
+    "version"
+  ],
+  "record": {
+    "idField": "id",
+    "parameter": "id"
+  },
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

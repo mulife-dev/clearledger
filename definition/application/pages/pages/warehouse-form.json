@@ -1,0 +1,65 @@
+{
+  "key": "warehouse-form",
+  "title": "仓库表单",
+  "routes": [
+    "/warehouse-form",
+    "/warehouse-form/:id"
+  ],
+  "navigation": false,
+  "layout": {
+    "type": "grouped-form",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [
+    "id"
+  ],
+  "routeParameterRules": {
+    "id": {
+      "requiredForRoutes": [
+        "/warehouse-form/:id"
+      ]
+    }
+  },
+  "components": [
+    {
+      "key": "warehouse-form-form",
+      "type": "entity-form",
+      "dataSources": [
+        "D-warehouse"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/warehouse",
+        "recordSource": "D-warehouse",
+        "loadRecordWhen": "id-present",
+        "submitWritableFieldsOnly": true,
+        "sections": [
+          {
+            "title": "仓库信息",
+            "fields": [
+              "name",
+              "address",
+              "status"
+            ]
+          }
+        ],
+        "readonlyFields": [
+          "version",
+          "warehouseCode",
+          "ledgerSeq"
+        ]
+      }
+    }
+  ],
+  "description": "仓库表单"
+}

@@ -1,0 +1,92 @@
+{
+  "key": "receipt-detail",
+  "title": "收货批次详情",
+  "routes": [
+    "/receipt-detail/:id"
+  ],
+  "navigation": false,
+  "layout": {
+    "type": "summary-and-tabs",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [
+    "id"
+  ],
+  "components": [
+    {
+      "key": "receipt-detail-summary",
+      "type": "entity-summary",
+      "dataSources": [
+        "D-receiptBatch"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/receiptBatch",
+        "fields": [
+          "batchNo",
+          "purchaseOrderId",
+          "storeId",
+          "warehouseId",
+          "actualArrivedQty",
+          "bizDate",
+          "status"
+        ],
+        "actions": [
+          "receiptBatch.allocate",
+          "receiptBatch.close-batch"
+        ]
+      }
+    },
+    {
+      "key": "related-allocs",
+      "type": "related-records",
+      "dataSources": [
+        "R-receiptAllocation"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 2,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/receiptAllocation",
+        "relationField": "receiptBatchId",
+        "createPage": "receipt-alloc-create",
+        "createPrefill": [
+          {
+            "field": "receiptBatchId",
+            "from": "routeRecord",
+            "path": "id"
+          }
+        ]
+      },
+      "presentation": {
+        "fields": [
+          {
+            "field": "unitCostCents",
+            "label": "单位成本",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元"
+          }
+        ]
+      }
+    }
+  ],
+  "description": "收货批次详情"
+}

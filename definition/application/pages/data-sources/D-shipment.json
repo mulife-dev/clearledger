@@ -1,0 +1,27 @@
+{
+  "key": "D-shipment",
+  "entity": "/clearLedger/shipment",
+  "mode": "detail",
+  "fields": [
+    "id",
+    "shipmentNo",
+    "storeId",
+    "warehouseId",
+    "carrier",
+    "trackingNo",
+    "estFreightCents",
+    "actualFreightCents",
+    "freightPayer",
+    "isDropship",
+    "bizDate",
+    "status",
+    "version"
+  ],
+  "record": {
+    "idField": "id",
+    "parameter": "id"
+  },
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

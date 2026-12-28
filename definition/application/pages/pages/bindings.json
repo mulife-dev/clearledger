@@ -1,0 +1,40 @@
+{
+  "key": "bindings",
+  "title": "仓店绑定",
+  "routes": [
+    "/bindings"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "bindings-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-storeWarehouseBinding"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/storeWarehouseBinding",
+        "columns": [
+          "bindingKey",
+          "storeId",
+          "warehouseId",
+          "isDefault",
+          "status"
+        ],
+        "createPage": "binding-form",
+        "editorPage": "binding-form"
+      }
+    }
+  ],
+  "description": "仓店绑定"
+}

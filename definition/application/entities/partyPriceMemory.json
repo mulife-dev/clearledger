@@ -283,7 +283,7 @@
       },
       {
         "key": "update",
-        "enabled": true
+        "enabled": false
       },
       {
         "key": "delete",
@@ -299,13 +299,31 @@
     "appendOnly": false,
     "versionField": "version",
     "immutable": [
-      "memoryKey"
+      "memoryKey",
+      "partyId",
+      "skuId"
     ],
     "audit": {
       "createdAtField": "createdAt",
       "createdByField": "createdBy",
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
-    }
+    },
+    "references": [
+      {
+        "field": "partyId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "skuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ]
   }
 }

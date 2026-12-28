@@ -608,6 +608,30 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "storeId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "partyId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "key": "unallocated-lte-amount",
+        "field": "unallocatedCents",
+        "operator": "lte",
+        "otherField": "amountCents"
+      }
+    ],
     "state": {
       "field": "status",
       "initial": "draft",

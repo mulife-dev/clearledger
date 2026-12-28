@@ -1,0 +1,50 @@
+{
+  "key": "opening-create",
+  "title": "新建期初批次",
+  "routes": [
+    "/opening-create"
+  ],
+  "navigation": false,
+  "layout": {
+    "type": "grouped-form",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "opening-create-form",
+      "type": "entity-form",
+      "dataSources": [
+        "O-store",
+        "O-warehouse"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/openingStockBatch",
+        "mode": "create",
+        "submitWritableFieldsOnly": true,
+        "sections": [
+          {
+            "title": "批次信息",
+            "fields": [
+              "storeId",
+              "warehouseId",
+              "bizDate",
+              "notes"
+            ]
+          }
+        ],
+        "readonlyFields": [
+          "version",
+          "batchNo",
+          "status"
+        ]
+      }
+    }
+  ],
+  "description": "新建期初批次"
+}

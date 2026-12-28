@@ -351,6 +351,28 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "storeId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "key": "lock-date-required",
+        "field": "lockBeforeDate",
+        "operator": "nonBlank",
+        "when": {
+          "field": "status",
+          "in": [
+            "locked"
+          ]
+        }
+      }
+    ],
     "state": {
       "field": "status",
       "initial": "open",

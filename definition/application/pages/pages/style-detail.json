@@ -1,0 +1,152 @@
+{
+  "key": "style-detail",
+  "title": "款详情",
+  "routes": [
+    "/style-detail/:id"
+  ],
+  "navigation": false,
+  "layout": {
+    "type": "summary-and-tabs",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [
+    "id"
+  ],
+  "components": [
+    {
+      "key": "style-detail-summary",
+      "type": "entity-summary",
+      "dataSources": [
+        "D-spuStyle"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/spuStyle",
+        "fields": [
+          "styleCode",
+          "name",
+          "category",
+          "season",
+          "fabric",
+          "collar",
+          "silhouette",
+          "notes",
+          "defaultSupplierId",
+          "status"
+        ],
+        "actions": [
+          "spuStyle.archive",
+          "spuStyle.restore"
+        ]
+      }
+    },
+    {
+      "key": "related-skus",
+      "type": "related-records",
+      "dataSources": [
+        "R-skuItem"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 2,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/skuItem",
+        "relationField": "spuId",
+        "actions": [
+          "skuItem.change-barcode"
+        ],
+        "createPage": "sku-form",
+        "editorPage": "sku-form",
+        "createPrefill": [
+          {
+            "field": "spuId",
+            "from": "routeRecord",
+            "path": "id"
+          }
+        ]
+      }
+    },
+    {
+      "key": "related-aliases",
+      "type": "related-records",
+      "dataSources": [
+        "R-styleAlias"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 3,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/styleAlias",
+        "relationField": "spuId",
+        "actions": [
+          "styleAlias.confirm",
+          "styleAlias.disable"
+        ],
+        "createPage": "alias-form",
+        "editorPage": "alias-form",
+        "createPrefill": [
+          {
+            "field": "spuId",
+            "from": "routeRecord",
+            "path": "id"
+          }
+        ]
+      }
+    },
+    {
+      "key": "related-media",
+      "type": "related-records",
+      "dataSources": [
+        "R-styleMediaEvidence"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 4,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/styleMediaEvidence",
+        "relationField": "spuId",
+        "createPage": "media-form",
+        "editorPage": "media-form",
+        "createPrefill": [
+          {
+            "field": "spuId",
+            "from": "routeRecord",
+            "path": "id"
+          }
+        ]
+      }
+    }
+  ],
+  "description": "款详情"
+}

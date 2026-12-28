@@ -1,0 +1,24 @@
+{
+  "key": "O-skuItem",
+  "entity": "/clearLedger/skuItem",
+  "mode": "options",
+  "fields": [
+    "id",
+    "skuCode",
+    "colorName",
+    "sizeRaw"
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": {
+    "mode": "cursor",
+    "defaultPageSize": 20,
+    "maxPageSize": 50
+  },
+  "orderBy": [
+    {
+      "field": "id",
+      "direction": "asc"
+    }
+  ]
+}

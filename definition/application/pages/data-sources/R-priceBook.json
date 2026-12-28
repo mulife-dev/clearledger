@@ -1,0 +1,29 @@
+{
+  "key": "R-priceBook",
+  "entity": "/clearLedger/priceBook",
+  "mode": "list",
+  "fields": [
+    "id",
+    "priceKey",
+    "storeId",
+    "skuId",
+    "priceTier",
+    "amountCents",
+    "minPackQty",
+    "status",
+    "version"
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": {
+    "mode": "cursor",
+    "defaultPageSize": 20,
+    "maxPageSize": 100
+  },
+  "orderBy": [
+    {
+      "field": "id",
+      "direction": "asc"
+    }
+  ]
+}

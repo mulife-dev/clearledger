@@ -694,6 +694,62 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "storeId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "warehouseId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "originSalesOrderId",
+        "targetField": "status",
+        "allowed": [
+          "confirmed",
+          "partial_shipped",
+          "shipped",
+          "completed"
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "key": "so-store",
+        "left": [
+          "originSalesOrderId",
+          "storeId"
+        ],
+        "right": [
+          "storeId"
+        ]
+      },
+      {
+        "key": "so-warehouse",
+        "left": [
+          "originSalesOrderId",
+          "warehouseId"
+        ],
+        "right": [
+          "warehouseId"
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "key": "paid-lte-due",
+        "field": "refundPaidCents",
+        "operator": "lte",
+        "otherField": "refundDueCents"
+      }
+    ],
     "state": {
       "field": "goodsStatus",
       "initial": "requested",

@@ -1,0 +1,33 @@
+{
+  "key": "R-afterSalesOrder",
+  "entity": "/clearLedger/afterSalesOrder",
+  "mode": "list",
+  "fields": [
+    "id",
+    "asNo",
+    "storeId",
+    "warehouseId",
+    "originSalesOrderId",
+    "afterSalesType",
+    "bizDate",
+    "goodsStatus",
+    "financeStatus",
+    "internalOffsetCents",
+    "refundDueCents",
+    "refundPaidCents",
+    "version"
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": {
+    "mode": "cursor",
+    "defaultPageSize": 20,
+    "maxPageSize": 100
+  },
+  "orderBy": [
+    {
+      "field": "id",
+      "direction": "asc"
+    }
+  ]
+}

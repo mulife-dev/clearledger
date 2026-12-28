@@ -1,0 +1,54 @@
+{
+  "key": "as-create",
+  "title": "新建售后单",
+  "routes": [
+    "/as-create"
+  ],
+  "navigation": false,
+  "layout": {
+    "type": "grouped-form",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "as-create-form",
+      "type": "entity-form",
+      "dataSources": [
+        "O-store",
+        "O-warehouse",
+        "O-salesOrder"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/afterSalesOrder",
+        "mode": "create",
+        "submitWritableFieldsOnly": true,
+        "sections": [
+          {
+            "title": "售后申请",
+            "fields": [
+              "storeId",
+              "warehouseId",
+              "originSalesOrderId",
+              "afterSalesType",
+              "bizDate",
+              "requireReceiveFirst"
+            ]
+          }
+        ],
+        "readonlyFields": [
+          "version",
+          "asNo",
+          "goodsStatus",
+          "financeStatus"
+        ]
+      }
+    }
+  ],
+  "description": "新建售后单"
+}

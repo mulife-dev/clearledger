@@ -1,0 +1,71 @@
+{
+  "key": "party-address-form",
+  "title": "往来方地址表单",
+  "routes": [
+    "/party-address-form",
+    "/party-address-form/:id"
+  ],
+  "navigation": false,
+  "layout": {
+    "type": "grouped-form",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [
+    "id"
+  ],
+  "routeParameterRules": {
+    "id": {
+      "requiredForRoutes": [
+        "/party-address-form/:id"
+      ]
+    }
+  },
+  "components": [
+    {
+      "key": "party-address-form-form",
+      "type": "entity-form",
+      "dataSources": [
+        "D-partyAddress",
+        "O-party"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/partyAddress",
+        "recordSource": "D-partyAddress",
+        "loadRecordWhen": "id-present",
+        "submitWritableFieldsOnly": true,
+        "sections": [
+          {
+            "title": "地址信息",
+            "fields": [
+              "addressKey",
+              "partyId",
+              "role",
+              "contactName",
+              "phone",
+              "fullAddress",
+              "isDefault"
+            ]
+          }
+        ],
+        "readonlyFields": [
+          "version"
+        ],
+        "createPrefill": [
+          "partyId"
+        ]
+      }
+    }
+  ],
+  "description": "往来方地址表单"
+}

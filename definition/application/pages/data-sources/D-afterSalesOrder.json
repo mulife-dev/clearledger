@@ -1,0 +1,28 @@
+{
+  "key": "D-afterSalesOrder",
+  "entity": "/clearLedger/afterSalesOrder",
+  "mode": "detail",
+  "fields": [
+    "id",
+    "asNo",
+    "storeId",
+    "warehouseId",
+    "originSalesOrderId",
+    "afterSalesType",
+    "bizDate",
+    "goodsStatus",
+    "financeStatus",
+    "internalOffsetCents",
+    "refundDueCents",
+    "refundPaidCents",
+    "requireReceiveFirst",
+    "version"
+  ],
+  "record": {
+    "idField": "id",
+    "parameter": "id"
+  },
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

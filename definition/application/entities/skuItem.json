@@ -533,6 +533,15 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "spuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
     "state": {
       "field": "status",
       "initial": "active",

@@ -1,0 +1,297 @@
+{
+  "entity": {
+    "name": "openingStockBatch",
+    "showName": "期初库存建账批次",
+    "pkgPath": "/clearLedger",
+    "primaryKey": "id"
+  },
+  "entry": {
+    "visible": true,
+    "kind": "core",
+    "title": "期初库存建账批次"
+  },
+  "capabilities": {
+    "query": true,
+    "get": true,
+    "create": true,
+    "update": false,
+    "delete": false
+  },
+  "list": {
+    "layout": "table",
+    "defaultPageSize": 20,
+    "columns": [
+      "batchNo",
+      "storeId",
+      "warehouseId",
+      "bizDate",
+      "status"
+    ],
+    "filters": [],
+    "actions": []
+  },
+  "detail": {
+    "sections": [
+      {
+        "key": "record",
+        "title": "期初库存建账批次",
+        "fields": [
+          "id",
+          "batchNo",
+          "storeId",
+          "warehouseId",
+          "bizDate",
+          "notes",
+          "status",
+          "committedAt",
+          "committedBy",
+          "createdAt",
+          "createdBy",
+          "updatedAt",
+          "updatedBy",
+          "version"
+        ]
+      }
+    ]
+  },
+  "form": {
+    "sections": [
+      {
+        "key": "record",
+        "title": "期初库存建账批次",
+        "fields": [
+          "storeId",
+          "warehouseId",
+          "bizDate",
+          "notes"
+        ]
+      }
+    ]
+  },
+  "fields": [
+    {
+      "name": "id",
+      "showName": "主键",
+      "description": "",
+      "type": "integer",
+      "required": false,
+      "readonly": true,
+      "searchable": false,
+      "sortable": true,
+      "order": 1,
+      "span": 12,
+      "hiddenInList": true,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "number"
+    },
+    {
+      "name": "batchNo",
+      "showName": "期初单号",
+      "description": "",
+      "type": "string",
+      "required": false,
+      "readonly": true,
+      "searchable": true,
+      "sortable": true,
+      "order": 2,
+      "span": 12,
+      "hiddenInList": false,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "input"
+    },
+    {
+      "name": "storeId",
+      "showName": "门店",
+      "description": "引用同安装实例内目标",
+      "type": "object",
+      "required": true,
+      "readonly": false,
+      "searchable": false,
+      "sortable": false,
+      "order": 3,
+      "span": 12,
+      "hiddenInList": false,
+      "hiddenInCreate": false,
+      "hiddenInUpdate": false,
+      "widget": "relation-select"
+    },
+    {
+      "name": "warehouseId",
+      "showName": "仓库",
+      "description": "引用同安装实例内目标",
+      "type": "object",
+      "required": true,
+      "readonly": false,
+      "searchable": false,
+      "sortable": false,
+      "order": 4,
+      "span": 12,
+      "hiddenInList": false,
+      "hiddenInCreate": false,
+      "hiddenInUpdate": false,
+      "widget": "relation-select"
+    },
+    {
+      "name": "bizDate",
+      "showName": "业务日期",
+      "description": "",
+      "type": "string",
+      "required": true,
+      "readonly": false,
+      "searchable": true,
+      "sortable": true,
+      "order": 5,
+      "span": 12,
+      "hiddenInList": false,
+      "hiddenInCreate": false,
+      "hiddenInUpdate": false,
+      "widget": "input"
+    },
+    {
+      "name": "notes",
+      "showName": "备注",
+      "description": "",
+      "type": "string",
+      "required": false,
+      "readonly": false,
+      "searchable": false,
+      "sortable": true,
+      "order": 6,
+      "span": 12,
+      "hiddenInList": false,
+      "hiddenInCreate": false,
+      "hiddenInUpdate": false,
+      "widget": "input"
+    },
+    {
+      "name": "status",
+      "showName": "状态",
+      "description": "",
+      "type": "string",
+      "required": false,
+      "readonly": true,
+      "searchable": true,
+      "sortable": true,
+      "order": 7,
+      "span": 12,
+      "hiddenInList": false,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "select"
+    },
+    {
+      "name": "committedAt",
+      "showName": "过账时间",
+      "description": "",
+      "type": "datetime",
+      "required": false,
+      "readonly": true,
+      "searchable": false,
+      "sortable": true,
+      "order": 8,
+      "span": 12,
+      "hiddenInList": false,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "datetime"
+    },
+    {
+      "name": "committedBy",
+      "showName": "过账人",
+      "description": "",
+      "type": "string",
+      "required": false,
+      "readonly": true,
+      "searchable": false,
+      "sortable": true,
+      "order": 9,
+      "span": 12,
+      "hiddenInList": false,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "input"
+    },
+    {
+      "name": "createdAt",
+      "showName": "创建时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": "datetime",
+      "required": false,
+      "readonly": true,
+      "searchable": false,
+      "sortable": false,
+      "order": 10,
+      "span": 12,
+      "hiddenInList": true,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "datetime"
+    },
+    {
+      "name": "createdBy",
+      "showName": "创建人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": "string",
+      "required": false,
+      "readonly": true,
+      "searchable": false,
+      "sortable": false,
+      "order": 11,
+      "span": 12,
+      "hiddenInList": true,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "input"
+    },
+    {
+      "name": "updatedAt",
+      "showName": "更新时间",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": "datetime",
+      "required": false,
+      "readonly": true,
+      "searchable": false,
+      "sortable": false,
+      "order": 12,
+      "span": 12,
+      "hiddenInList": true,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "datetime"
+    },
+    {
+      "name": "updatedBy",
+      "showName": "更新人",
+      "description": "系统自动维护的审计字段，不可由客户端直接提交",
+      "type": "string",
+      "required": false,
+      "readonly": true,
+      "searchable": false,
+      "sortable": false,
+      "order": 13,
+      "span": 12,
+      "hiddenInList": true,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "input"
+    },
+    {
+      "name": "version",
+      "showName": "数据版本",
+      "description": "",
+      "type": "integer",
+      "required": false,
+      "readonly": true,
+      "searchable": false,
+      "sortable": true,
+      "order": 14,
+      "span": 12,
+      "hiddenInList": false,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
+      "widget": "number"
+    }
+  ]
+}

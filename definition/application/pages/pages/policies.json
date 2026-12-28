@@ -1,0 +1,43 @@
+{
+  "key": "policies",
+  "title": "门店策略与账期",
+  "routes": [
+    "/policies"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "policies-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-storePolicy"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/storePolicy",
+        "columns": [
+          "policyKey",
+          "storeId",
+          "allowNegativeStock",
+          "costMethod",
+          "delayedPriceStrategy",
+          "landedCostMode",
+          "preferMemoryPrice",
+          "enableDailyClosing"
+        ],
+        "createPage": "policy-form",
+        "editorPage": "policy-form"
+      }
+    }
+  ],
+  "description": "门店策略与账期"
+}

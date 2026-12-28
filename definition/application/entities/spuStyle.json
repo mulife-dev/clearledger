@@ -494,6 +494,15 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "defaultSupplierId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
     "state": {
       "field": "status",
       "initial": "active",

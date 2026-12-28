@@ -352,6 +352,15 @@
       "createdByField": "createdBy",
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
-    }
+    },
+    "references": [
+      {
+        "field": "partyId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ]
   }
 }

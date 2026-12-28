@@ -1,0 +1,40 @@
+{
+  "key": "warehouses",
+  "title": "实体仓库",
+  "routes": [
+    "/warehouses"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "warehouses-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-warehouse"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/warehouse",
+        "columns": [
+          "warehouseCode",
+          "name",
+          "address",
+          "ledgerSeq",
+          "status"
+        ],
+        "createPage": "warehouse-form",
+        "editorPage": "warehouse-form"
+      }
+    }
+  ],
+  "description": "实体仓库"
+}

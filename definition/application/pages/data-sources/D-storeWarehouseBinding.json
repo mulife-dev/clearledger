@@ -1,0 +1,21 @@
+{
+  "key": "D-storeWarehouseBinding",
+  "entity": "/clearLedger/storeWarehouseBinding",
+  "mode": "detail",
+  "fields": [
+    "id",
+    "bindingKey",
+    "storeId",
+    "warehouseId",
+    "isDefault",
+    "status",
+    "version"
+  ],
+  "record": {
+    "idField": "id",
+    "parameter": "id"
+  },
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

@@ -306,7 +306,7 @@
       },
       {
         "key": "update",
-        "enabled": true
+        "enabled": false
       },
       {
         "key": "delete",
@@ -322,13 +322,33 @@
     "appendOnly": false,
     "versionField": "version",
     "immutable": [
-      "lineKey"
+      "lineKey",
+      "batchId",
+      "skuId",
+      "qty",
+      "unitCostCents"
     ],
     "audit": {
       "createdAtField": "createdAt",
       "createdByField": "createdBy",
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
-    }
+    },
+    "references": [
+      {
+        "field": "batchId",
+        "targetField": "status",
+        "allowed": [
+          "draft"
+        ]
+      },
+      {
+        "field": "skuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ]
   }
 }

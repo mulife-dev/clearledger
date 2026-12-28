@@ -1,0 +1,42 @@
+{
+  "key": "periods",
+  "title": "财务锁账期",
+  "routes": [
+    "/periods"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "periods-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-accountingPeriod"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/accountingPeriod",
+        "columns": [
+          "periodKey",
+          "storeId",
+          "lockBeforeDate",
+          "status"
+        ],
+        "actions": [
+          "accountingPeriod.lock",
+          "accountingPeriod.unlock"
+        ],
+        "createPage": "period-create"
+      }
+    }
+  ],
+  "description": "财务锁账期"
+}

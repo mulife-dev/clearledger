@@ -1,0 +1,37 @@
+{
+  "key": "print-snapshots",
+  "title": "打印快照记录",
+  "routes": [
+    "/print-snapshots"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "print-snapshots-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-printSnapshot"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/printSnapshot",
+        "columns": [
+          "snapshotNo",
+          "refType",
+          "refCode",
+          "templateType"
+        ]
+      }
+    }
+  ],
+  "description": "打印快照记录"
+}

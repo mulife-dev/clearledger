@@ -1,0 +1,74 @@
+{
+  "key": "after-sales",
+  "title": "售后退换",
+  "routes": [
+    "/after-sales"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "after-sales-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-afterSalesOrder"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/afterSalesOrder",
+        "columns": [
+          "asNo",
+          "originSalesOrderId",
+          "afterSalesType",
+          "bizDate",
+          "goodsStatus",
+          "financeStatus",
+          "internalOffsetCents",
+          "refundDueCents",
+          "refundPaidCents"
+        ],
+        "actions": [
+          "afterSalesOrder.await-return",
+          "afterSalesOrder.inspect-goods",
+          "afterSalesOrder.close"
+        ],
+        "detailPage": "as-detail",
+        "createPage": "as-create"
+      },
+      "presentation": {
+        "fields": [
+          {
+            "field": "internalOffsetCents",
+            "label": "换货抵扣",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元"
+          },
+          {
+            "field": "refundDueCents",
+            "label": "应退净额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元"
+          },
+          {
+            "field": "refundPaidCents",
+            "label": "实退金额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元"
+          }
+        ]
+      }
+    }
+  ],
+  "description": "售后退换"
+}

@@ -1,0 +1,47 @@
+{
+  "key": "shipments",
+  "title": "出库包裹",
+  "routes": [
+    "/shipments"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "shipments-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-shipment"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/shipment",
+        "columns": [
+          "shipmentNo",
+          "storeId",
+          "warehouseId",
+          "carrier",
+          "trackingNo",
+          "bizDate",
+          "status"
+        ],
+        "actions": [
+          "shipment.pack",
+          "shipment.dispatch",
+          "shipment.sign"
+        ],
+        "detailPage": "shipment-detail",
+        "createPage": "shipment-create"
+      }
+    }
+  ],
+  "description": "出库包裹"
+}

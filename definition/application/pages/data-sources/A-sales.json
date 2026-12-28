@@ -1,0 +1,30 @@
+{
+  "key": "A-sales",
+  "entity": "/clearLedger/salesOrder",
+  "mode": "aggregate",
+  "fields": [
+    "id",
+    "grossAmountCents",
+    "settledCents",
+    "status"
+  ],
+  "metrics": [
+    {
+      "key": "salesCount",
+      "operation": "count"
+    },
+    {
+      "key": "salesGrossSum",
+      "operation": "sum",
+      "field": "grossAmountCents"
+    },
+    {
+      "key": "salesSettledSum",
+      "operation": "sum",
+      "field": "settledCents"
+    }
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

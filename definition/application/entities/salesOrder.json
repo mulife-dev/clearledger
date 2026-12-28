@@ -809,6 +809,29 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "storeId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "warehouseId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "customerId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
     "state": {
       "field": "status",
       "initial": "draft",

@@ -260,7 +260,7 @@
       },
       {
         "key": "update",
-        "enabled": true
+        "enabled": false
       },
       {
         "key": "delete",
@@ -276,13 +276,26 @@
     "appendOnly": false,
     "versionField": "version",
     "immutable": [
-      "itemKey"
+      "itemKey",
+      "shipmentId",
+      "salesLineId",
+      "qty"
     ],
     "audit": {
       "createdAtField": "createdAt",
       "createdByField": "createdBy",
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
-    }
+    },
+    "references": [
+      {
+        "field": "shipmentId",
+        "targetField": "status",
+        "allowed": [
+          "picking",
+          "packed"
+        ]
+      }
+    ]
   }
 }

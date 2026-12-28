@@ -1,0 +1,24 @@
+{
+  "key": "D-storePolicy",
+  "entity": "/clearLedger/storePolicy",
+  "mode": "detail",
+  "fields": [
+    "id",
+    "policyKey",
+    "storeId",
+    "allowNegativeStock",
+    "costMethod",
+    "delayedPriceStrategy",
+    "landedCostMode",
+    "preferMemoryPrice",
+    "enableDailyClosing",
+    "version"
+  ],
+  "record": {
+    "idField": "id",
+    "parameter": "id"
+  },
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

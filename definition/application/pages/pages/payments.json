@@ -1,0 +1,66 @@
+{
+  "key": "payments",
+  "title": "收付款凭证",
+  "routes": [
+    "/payments"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "payments-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-paymentVoucher"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/paymentVoucher",
+        "columns": [
+          "voucherNo",
+          "storeId",
+          "partyId",
+          "direction",
+          "channel",
+          "amountCents",
+          "unallocatedCents",
+          "bizDate",
+          "status"
+        ],
+        "actions": [
+          "paymentVoucher.confirm",
+          "paymentVoucher.reverse"
+        ],
+        "detailPage": "pay-detail",
+        "createPage": "pay-create"
+      },
+      "presentation": {
+        "fields": [
+          {
+            "field": "amountCents",
+            "label": "凭证金额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元"
+          },
+          {
+            "field": "unallocatedCents",
+            "label": "未分配额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元"
+          }
+        ]
+      }
+    }
+  ],
+  "description": "收付款凭证"
+}

@@ -375,7 +375,7 @@
       },
       {
         "key": "update",
-        "enabled": true
+        "enabled": false
       },
       {
         "key": "delete",
@@ -391,7 +391,11 @@
     "appendOnly": false,
     "versionField": "version",
     "immutable": [
-      "lineKey"
+      "lineKey",
+      "afterSalesOrderId",
+      "direction",
+      "skuId",
+      "qty"
     ],
     "audit": {
       "createdAtField": "createdAt",
@@ -399,6 +403,39 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "afterSalesOrderId",
+        "targetField": "goodsStatus",
+        "allowed": [
+          "requested",
+          "awaiting_return"
+        ]
+      },
+      {
+        "field": "skuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "key": "origin-line-sku",
+        "left": [
+          "originSalesLineId",
+          "skuId"
+        ],
+        "right": [
+          "skuId"
+        ],
+        "when": {
+          "field": "originSalesLineId",
+          "present": true
+        }
+      }
+    ],
     "computed": [
       {
         "targetField": "lineRefundCents",

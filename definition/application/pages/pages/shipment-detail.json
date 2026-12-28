@@ -1,0 +1,104 @@
+{
+  "key": "shipment-detail",
+  "title": "包裹详情",
+  "routes": [
+    "/shipment-detail/:id"
+  ],
+  "navigation": false,
+  "layout": {
+    "type": "summary-and-tabs",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [
+    "id"
+  ],
+  "components": [
+    {
+      "key": "shipment-detail-summary",
+      "type": "entity-summary",
+      "dataSources": [
+        "D-shipment"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/shipment",
+        "fields": [
+          "shipmentNo",
+          "storeId",
+          "warehouseId",
+          "carrier",
+          "trackingNo",
+          "estFreightCents",
+          "actualFreightCents",
+          "freightPayer",
+          "isDropship",
+          "bizDate",
+          "status"
+        ],
+        "actions": [
+          "shipment.pack",
+          "shipment.dispatch",
+          "shipment.sign"
+        ]
+      },
+      "presentation": {
+        "fields": [
+          {
+            "field": "estFreightCents",
+            "label": "预估运费",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元"
+          },
+          {
+            "field": "actualFreightCents",
+            "label": "实付运费",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元"
+          }
+        ]
+      }
+    },
+    {
+      "key": "related-shipment-items",
+      "type": "related-records",
+      "dataSources": [
+        "R-shipmentItem"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 2,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/shipmentItem",
+        "relationField": "shipmentId",
+        "createPage": "shipment-item-create",
+        "createPrefill": [
+          {
+            "field": "shipmentId",
+            "from": "routeRecord",
+            "path": "id"
+          }
+        ]
+      }
+    }
+  ],
+  "description": "包裹详情"
+}

@@ -6,6 +6,8 @@
 - **严禁给可空字段、布尔字段或允许为 `0` 的库存/金额/差异列加 `req`**（`req` 会拒绝 `0`/`false`/`""`）。
 - 金额统一以 `int64`（分）存储；日历日期（`bizDate`/`lockBeforeDate`）统一用 `string` + `writeRules.calendarDates`。
 - `inventoryBalance.binCode` 未启用货位时固定填 `"DEFAULT"`。
+- 全部 8 个明细/系统子表实体（`openingStockLine`、`purchaseLine`、`receiptAllocation`、`salesLine`、`shipmentItem`、`afterSaleLine`、`arApSettlement`、`partyPriceMemory`）关闭普通 HTTP `update`/`delete` 并收紧 `immutable` 关键外键与数量字段，防止绕过动作直接篡改已过账记录。
+- 声明式 `writeRules` 守卫已全量启用：`references`（禁止引用归档款式、停用往来方及无效父单状态，且避开 `ScriptActionEffect` 子表回写期间的合法父态）、`assertions`（跨外键同款/同店/同仓/同原行 SKU 防串货一致性）、`anyNonNull`（`arApSettlement` 至少绑定一个业务单据外键）及 `checks`（锁账必填 `lockBeforeDate`、`pendingShipQty <= reservedQty`、`receivedQty <= orderedQty`、`shippedQty/cancelledQty <= qty`、`returnedQty <= shippedQty`、`refundPaidCents <= refundDueCents`、`unallocatedCents <= amountCents`）。
 
 ## 2. 11 维库存精确数学公式
 - `availableQty = max(0, onHandGood - reservedQty)`

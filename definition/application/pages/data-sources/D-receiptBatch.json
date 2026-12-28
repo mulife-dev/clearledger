@@ -1,0 +1,23 @@
+{
+  "key": "D-receiptBatch",
+  "entity": "/clearLedger/receiptBatch",
+  "mode": "detail",
+  "fields": [
+    "id",
+    "batchNo",
+    "purchaseOrderId",
+    "storeId",
+    "warehouseId",
+    "actualArrivedQty",
+    "bizDate",
+    "status",
+    "version"
+  ],
+  "record": {
+    "idField": "id",
+    "parameter": "id"
+  },
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

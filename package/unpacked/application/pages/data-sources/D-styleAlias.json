@@ -1,0 +1,1 @@
+{"key":"D-styleAlias","entity":"/clearLedger/styleAlias","mode":"detail","fields":["id","aliasKey","spuId","skuId","aliasText","scope","status","version"],"record":{"idField":"id","parameter":"id"},"authorization":"validated-tenant-and-instance-and-entity-permissions","instanceScope":"current-installation","pagination":null}

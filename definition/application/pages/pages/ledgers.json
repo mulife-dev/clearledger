@@ -1,0 +1,42 @@
+{
+  "key": "ledgers",
+  "title": "不可变库存流水",
+  "routes": [
+    "/ledgers"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "ledgers-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-inventoryLedger"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/inventoryLedger",
+        "columns": [
+          "ledgerNo",
+          "warehouseId",
+          "skuId",
+          "bucket",
+          "deltaQty",
+          "balanceAfter",
+          "refType",
+          "refCode",
+          "bizDate"
+        ]
+      }
+    }
+  ],
+  "description": "不可变库存流水"
+}

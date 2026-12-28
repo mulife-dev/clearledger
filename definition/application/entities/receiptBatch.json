@@ -575,6 +575,51 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "purchaseOrderId",
+        "targetField": "status",
+        "allowed": [
+          "confirmed"
+        ]
+      },
+      {
+        "field": "storeId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "warehouseId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "key": "po-store",
+        "left": [
+          "purchaseOrderId",
+          "storeId"
+        ],
+        "right": [
+          "storeId"
+        ]
+      },
+      {
+        "key": "po-warehouse",
+        "left": [
+          "purchaseOrderId",
+          "warehouseId"
+        ],
+        "right": [
+          "warehouseId"
+        ]
+      }
+    ],
     "state": {
       "field": "status",
       "initial": "open",

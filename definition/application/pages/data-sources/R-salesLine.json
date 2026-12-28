@@ -1,0 +1,33 @@
+{
+  "key": "R-salesLine",
+  "entity": "/clearLedger/salesLine",
+  "mode": "list",
+  "fields": [
+    "id",
+    "lineKey",
+    "salesOrderId",
+    "skuId",
+    "qty",
+    "shippedQty",
+    "cancelledQty",
+    "returnedQty",
+    "dealPriceCents",
+    "lineSubtotalCents",
+    "allocatedNetCents",
+    "negativeStockFlag",
+    "version"
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": {
+    "mode": "cursor",
+    "defaultPageSize": 20,
+    "maxPageSize": 100
+  },
+  "orderBy": [
+    {
+      "field": "id",
+      "direction": "asc"
+    }
+  ]
+}

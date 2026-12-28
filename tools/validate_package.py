@@ -194,6 +194,61 @@ def validate() -> list[str]:
                 if comp.get(k) not in fmap:
                     fail(errors, f"{name}: computed references missing field {comp.get(k)}")
 
+        for ref in wr.get("references", []):
+            rf = ref.get("field")
+            tf = ref.get("targetField")
+            allowed = ref.get("allowed")
+            if rf not in fmap or fmap[rf]["type"]["name"] not in entities:
+                fail(errors, f"{name}.references: field {rf!r} is not a relation on {name}")
+                continue
+            target_ent = fmap[rf]["type"]["name"]
+            if tf not in field_map_by_ent[target_ent]:
+                fail(errors, f"{name}.references: targetField {target_ent}.{tf} missing")
+            if not allowed or not isinstance(allowed, list):
+                fail(errors, f"{name}.references: allowed must be non-empty list for {rf}")
+
+        for asn in wr.get("assertions", []):
+            left = asn.get("left") or []
+            right = asn.get("right") or []
+            if len(left) != 2 or len(right) != 1:
+                fail(errors, f"{name}.assertions.{asn.get('key')}: invalid left/right shape")
+                continue
+            fk, tf = left
+            lf = right[0]
+            if fk not in fmap or fmap[fk]["type"]["name"] not in entities:
+                fail(errors, f"{name}.assertions.{asn.get('key')}: left[0]={fk!r} is not a relation")
+                continue
+            target_ent = fmap[fk]["type"]["name"]
+            if tf not in field_map_by_ent[target_ent]:
+                fail(errors, f"{name}.assertions.{asn.get('key')}: missing {target_ent}.{tf}")
+            if lf not in fmap:
+                fail(errors, f"{name}.assertions.{asn.get('key')}: missing local field {name}.{lf}")
+            when = asn.get("when")
+            if when and when.get("field") not in fmap:
+                fail(errors, f"{name}.assertions.{asn.get('key')}: missing when.field {when.get('field')}")
+
+        for group in wr.get("anyNonNull", []):
+            if not isinstance(group, list) or len(group) < 2:
+                fail(errors, f"{name}.anyNonNull: group must list >= 2 fields")
+                continue
+            for gf in group:
+                if gf not in fmap or not fmap[gf]["type"]["isPtr"]:
+                    fail(errors, f"{name}.anyNonNull: field {gf!r} must exist and be nullable (isPtr)")
+
+        valid_check_ops = {"lt", "lte", "notNull", "null", "nonBlank"}
+        for chk in wr.get("checks", []):
+            op = chk.get("operator")
+            cf = chk.get("field")
+            if op not in valid_check_ops:
+                fail(errors, f"{name}.checks.{chk.get('key')}: invalid operator {op!r}")
+            if cf not in fmap:
+                fail(errors, f"{name}.checks.{chk.get('key')}: missing field {cf!r}")
+            if op in {"lt", "lte"} and chk.get("otherField") not in fmap:
+                fail(errors, f"{name}.checks.{chk.get('key')}: missing otherField {chk.get('otherField')!r}")
+            when = chk.get("when")
+            if when and when.get("field") not in fmap:
+                fail(errors, f"{name}.checks.{chk.get('key')}: missing when.field {when.get('field')!r}")
+
         state_cfg = wr.get("state")
         valid_states = set()
         if state_cfg:
@@ -274,18 +329,50 @@ def validate() -> list[str]:
         if eff.get("writeTargets"):
             fail(errors, f"AppAction {aa['key']}: expected read-only empty writeTargets")
 
-    # 5. Validate pages definition
-    pages = json.loads((PAGE_DIR / "definition.json").read_text(encoding="utf-8"))
-    if pages.get("schemaVersion") != "magic.application-ui/v1":
+    # 5. Validate multi-file pages definition
+    if (PAGE_DIR / "definition.json").exists():
+        fail(errors, "Legacy single-file definition/application/pages/definition.json must be removed")
+    if (UNPACKED_DIR / "application" / "pages" / "definition.json").exists():
+        fail(errors, "Legacy single-file package/unpacked/application/pages/definition.json must be removed")
+
+    pages_index = json.loads((PAGE_DIR / "index.json").read_text(encoding="utf-8"))
+    if pages_index.get("schemaVersion") != "magic.application-ui/v1":
         fail(errors, "Invalid pages schemaVersion")
-    page_keys = {p["key"] for p in pages["pages"]}
-    for grp in pages["navigation"]:
+
+    pages_list: list[dict[str, Any]] = []
+    for pe in pages_index.get("pages", []):
+        pp = PAGE_DIR / pe["path"]
+        if not pp.exists():
+            fail(errors, f"Page file missing: {pe['path']}")
+            continue
+        pages_list.append(json.loads(pp.read_text(encoding="utf-8")))
+
+    ds_list: list[dict[str, Any]] = []
+    for de in pages_index.get("dataSources", []):
+        dp = PAGE_DIR / de["path"]
+        if not dp.exists():
+            fail(errors, f"DataSource file missing: {de['path']}")
+            continue
+        ds_list.append(json.loads(dp.read_text(encoding="utf-8")))
+
+    ev_entries: dict[str, dict[str, Any]] = {}
+    for ee in pages_index.get("entityViews", []):
+        ep = PAGE_DIR / ee["path"]
+        if not ep.exists():
+            fail(errors, f"EntityView file missing: {ee['path']}")
+            continue
+        ev_entries[ee["entity"]] = json.loads(ep.read_text(encoding="utf-8"))
+
+    page_keys = {p["key"] for p in pages_list}
+    for grp in pages_index["navigation"]:
         for ch in grp["children"]:
             if ch not in page_keys:
                 fail(errors, f"Navigation references missing page {ch}")
 
-    ds_map = {ds["key"]: ds for ds in pages["dataSources"]}
-    for ds in pages["dataSources"]:
+    ds_map = {ds["key"]: ds for ds in ds_list}
+    for ds in ds_list:
+        if "maxGroups" in ds:
+            fail(errors, f"DataSource {ds['key']}: forbidden non-standard field 'maxGroups'")
         en = ds["entity"].split("/")[-1]
         if en not in entities:
             fail(errors, f"DataSource {ds['key']}: unknown entity {en}")
@@ -305,28 +392,92 @@ def validate() -> list[str]:
         if len(ds.get("groupBy", [])) > 4:
             fail(errors, f"DataSource {ds['key']}: groupBy > 4")
 
-    for pg in pages["pages"]:
+    # Precompute server-injected fields (codeGenerator.bindField & computed.targetField)
+    server_injected: dict[str, set[str]] = {}
+    for name, ent in entities.items():
+        s: set[str] = set()
+        for blk in ent.get("blockInfo", []):
+            if blk.get("key") == "codeGenerator":
+                bf = ((blk.get("stageInfo") or {}).get("functions") or {}).get("insert", {}).get("bindField")
+                if bf:
+                    s.add(bf)
+        for comp in (ent.get("writeRules") or {}).get("computed", []):
+            if comp.get("targetField"):
+                s.add(comp["targetField"])
+        server_injected[name] = s
+
+    covered_entities: set[str] = set()
+    wired_actions: set[tuple[str, str]] = set()
+    for pg in pages_list:
         for ta in pg.get("toolbarActions", []):
             if ta not in meta_aas:
                 fail(errors, f"Page {pg['key']}: unknown toolbarAction {ta}")
         for comp in pg.get("components", []):
+            ctype = comp.get("type")
             for dsk in comp.get("dataSources", []):
                 if dsk not in ds_map:
                     fail(errors, f"Page {pg['key']}.{comp['key']}: unknown dataSource {dsk}")
             props = comp.get("properties", {})
+            ent_path = props.get("entity")
+            ent_name = ent_path.split("/")[-1] if ent_path else None
+            if ent_path:
+                covered_entities.add(ent_path)
+            if ctype == "distribution-chart":
+                if not props.get("groupBy") or not props.get("value"):
+                    fail(errors, f"Page {pg['key']}.{comp['key']}: distribution-chart requires groupBy and value")
+                for bad in ("dimensionField", "metric"):
+                    if bad in props:
+                        fail(errors, f"Page {pg['key']}.{comp['key']}: distribution-chart forbids {bad!r}")
+            if ctype == "grouped-board":
+                for bad in ("createPage", "detailPage", "editorPage"):
+                    if bad in props:
+                        fail(errors, f"Page {pg['key']}.{comp['key']}: grouped-board forbids {bad!r}")
+            if ctype == "entity-form":
+                if not ent_name or ent_name not in entities:
+                    fail(errors, f"Page {pg['key']}.{comp['key']}: invalid entity-form entity {ent_path!r}")
+                else:
+                    fmap = field_map_by_ent[ent_name]
+                    for sec in props.get("sections", []):
+                        for fld in sec.get("fields", []):
+                            if fld not in fmap:
+                                fail(errors, f"Page {pg['key']}.{comp['key']}: missing form field {ent_name}.{fld}")
+                            if fld in server_injected[ent_name]:
+                                fail(errors, f"Page {pg['key']}.{comp['key']}: server-injected field {ent_name}.{fld} must not be editable in form")
+                    for pf in props.get("createPrefill", []):
+                        if pf not in fmap:
+                            fail(errors, f"Page {pg['key']}.{comp['key']}: createPrefill field {ent_name}.{pf} missing")
+                    rs = props.get("recordSource")
+                    if rs and rs not in ds_map:
+                        fail(errors, f"Page {pg['key']}.{comp['key']}: recordSource {rs!r} missing")
+            if ctype == "related-records":
+                if not ent_name or ent_name not in entities:
+                    fail(errors, f"Page {pg['key']}.{comp['key']}: invalid related-records entity {ent_path!r}")
+                else:
+                    rel_f = props.get("relationField")
+                    if rel_f not in field_map_by_ent[ent_name]:
+                        fail(errors, f"Page {pg['key']}.{comp['key']}: missing relationField {ent_name}.{rel_f}")
+                    for pf in props.get("createPrefill", []):
+                        if not all(k in pf for k in ("field", "from", "path")):
+                            fail(errors, f"Page {pg['key']}.{comp['key']}: related-records createPrefill item missing field/from/path")
             for ak in props.get("actions", []):
                 if "." in ak:
                     en, a = ak.split(".", 1)
                     if (f"{pkg_path}/{en}", a) not in declared_eas:
                         fail(errors, f"Page {pg['key']}.{comp['key']}: unknown action {ak}")
+                    else:
+                        wired_actions.add((f"{pkg_path}/{en}", a))
             for link_k in ("detailPage", "createPage", "editorPage"):
                 if props.get(link_k) and props[link_k] not in page_keys:
                     fail(errors, f"Page {pg['key']}.{comp['key']}: {link_k}={props[link_k]} missing")
 
     expected_ev = {f"{pkg_path}/{n}" for n in entities}
-    actual_ev = set(pages.get("entityViews", {}).keys())
+    actual_ev = set(ev_entries.keys())
     if actual_ev != expected_ev:
         fail(errors, f"entityViews mismatch: missing={expected_ev - actual_ev}, extra={actual_ev - expected_ev}")
+    if covered_entities != expected_ev:
+        fail(errors, f"Entities missing page components: {sorted(expected_ev - covered_entities)}")
+    if wired_actions != declared_eas:
+        fail(errors, f"Entity actions not wired to any page component: {sorted(declared_eas - wired_actions)}")
 
     # 6. Validate assets
     assets_idx = json.loads((ASSET_DIR / "index.json").read_text(encoding="utf-8"))
@@ -370,8 +521,10 @@ def validate() -> list[str]:
     if sums_txt != f"{expected_sum}  package.zip":
         fail(errors, f"SHA256SUMS mismatch: {sums_txt!r}")
 
-    # Check package.json digests match source-checks.json
+    # Check package.json digests and multi-file pages pointer match source-checks.json
     pkg_manifest = json.loads((UNPACKED_DIR / "package.json").read_text(encoding="utf-8"))
+    if pkg_manifest["content"].get("pages") != "application/pages/index.json":
+        fail(errors, f"package.json content.pages must be 'application/pages/index.json', got {pkg_manifest['content'].get('pages')!r}")
     src_checks = json.loads((PKG_DIR / "source-checks.json").read_text(encoding="utf-8"))
     for k in ("modelDigest", "artifactDigest", "pageDigest", "functionBlocksDigest"):
         if pkg_manifest["content"][k] != src_checks[k]:

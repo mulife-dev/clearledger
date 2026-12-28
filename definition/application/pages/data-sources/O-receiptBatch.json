@@ -1,0 +1,22 @@
+{
+  "key": "O-receiptBatch",
+  "entity": "/clearLedger/receiptBatch",
+  "mode": "options",
+  "fields": [
+    "id",
+    "batchNo"
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": {
+    "mode": "cursor",
+    "defaultPageSize": 20,
+    "maxPageSize": 50
+  },
+  "orderBy": [
+    {
+      "field": "id",
+      "direction": "asc"
+    }
+  ]
+}

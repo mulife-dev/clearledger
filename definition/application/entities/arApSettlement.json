@@ -421,7 +421,7 @@
       },
       {
         "key": "update",
-        "enabled": true
+        "enabled": false
       },
       {
         "key": "delete",
@@ -437,7 +437,15 @@
     "appendOnly": false,
     "versionField": "version",
     "immutable": [
-      "settlementNo"
+      "settlementNo",
+      "voucherId",
+      "targetType",
+      "salesOrderId",
+      "purchaseOrderId",
+      "afterSalesOrderId",
+      "settledCents",
+      "isInternalOffset",
+      "isReversal"
     ],
     "calendarDates": [
       "bizDate"
@@ -447,6 +455,13 @@
       "createdByField": "createdBy",
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
-    }
+    },
+    "anyNonNull": [
+      [
+        "salesOrderId",
+        "purchaseOrderId",
+        "afterSalesOrderId"
+      ]
+    ]
   }
 }

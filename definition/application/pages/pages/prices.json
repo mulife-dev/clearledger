@@ -1,0 +1,53 @@
+{
+  "key": "prices",
+  "title": "批零价目表",
+  "routes": [
+    "/prices"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "prices-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-priceBook"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/priceBook",
+        "columns": [
+          "priceKey",
+          "storeId",
+          "skuId",
+          "priceTier",
+          "amountCents",
+          "minPackQty",
+          "status"
+        ],
+        "createPage": "price-form",
+        "editorPage": "price-form"
+      },
+      "presentation": {
+        "fields": [
+          {
+            "field": "amountCents",
+            "label": "价格",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元"
+          }
+        ]
+      }
+    }
+  ],
+  "description": "批零价目表"
+}

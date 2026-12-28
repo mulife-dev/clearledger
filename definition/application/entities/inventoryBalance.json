@@ -689,6 +689,14 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "checks": [
+      {
+        "key": "pending-lte-reserved",
+        "field": "pendingShipQty",
+        "operator": "lte",
+        "otherField": "reservedQty"
+      }
+    ],
     "state": {
       "field": "status",
       "initial": "normal",

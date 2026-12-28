@@ -1,0 +1,29 @@
+{
+  "key": "R-partyAddress",
+  "entity": "/clearLedger/partyAddress",
+  "mode": "list",
+  "fields": [
+    "id",
+    "addressKey",
+    "partyId",
+    "role",
+    "contactName",
+    "phone",
+    "fullAddress",
+    "isDefault",
+    "version"
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": {
+    "mode": "cursor",
+    "defaultPageSize": 20,
+    "maxPageSize": 100
+  },
+  "orderBy": [
+    {
+      "field": "id",
+      "direction": "asc"
+    }
+  ]
+}

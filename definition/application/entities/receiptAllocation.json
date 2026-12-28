@@ -375,7 +375,7 @@
       },
       {
         "key": "update",
-        "enabled": true
+        "enabled": false
       },
       {
         "key": "delete",
@@ -391,13 +391,48 @@
     "appendOnly": false,
     "versionField": "version",
     "immutable": [
-      "allocKey"
+      "allocKey",
+      "receiptBatchId",
+      "purchaseLineId",
+      "qty"
     ],
     "audit": {
       "createdAtField": "createdAt",
       "createdByField": "createdBy",
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
-    }
+    },
+    "references": [
+      {
+        "field": "spuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "skuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "key": "sku-spu",
+        "left": [
+          "skuId",
+          "spuId"
+        ],
+        "right": [
+          "spuId"
+        ],
+        "when": {
+          "field": "skuId",
+          "present": true
+        }
+      }
+    ]
   }
 }

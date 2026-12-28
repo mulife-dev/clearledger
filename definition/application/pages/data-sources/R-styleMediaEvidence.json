@@ -1,0 +1,29 @@
+{
+  "key": "R-styleMediaEvidence",
+  "entity": "/clearLedger/styleMediaEvidence",
+  "mode": "list",
+  "fields": [
+    "id",
+    "evidenceKey",
+    "spuId",
+    "skuId",
+    "mediaType",
+    "storageUri",
+    "sha256",
+    "isCover",
+    "version"
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": {
+    "mode": "cursor",
+    "defaultPageSize": 20,
+    "maxPageSize": 100
+  },
+  "orderBy": [
+    {
+      "field": "id",
+      "direction": "asc"
+    }
+  ]
+}

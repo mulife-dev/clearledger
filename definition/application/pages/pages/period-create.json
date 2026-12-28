@@ -1,0 +1,46 @@
+{
+  "key": "period-create",
+  "title": "新建财务账期",
+  "routes": [
+    "/period-create"
+  ],
+  "navigation": false,
+  "layout": {
+    "type": "grouped-form",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "components": [
+    {
+      "key": "period-create-form",
+      "type": "entity-form",
+      "dataSources": [
+        "O-store"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/accountingPeriod",
+        "mode": "create",
+        "submitWritableFieldsOnly": true,
+        "sections": [
+          {
+            "title": "账期信息",
+            "fields": [
+              "periodKey",
+              "storeId",
+              "lockBeforeDate"
+            ]
+          }
+        ],
+        "readonlyFields": [
+          "version"
+        ]
+      }
+    }
+  ],
+  "description": "新建财务账期"
+}

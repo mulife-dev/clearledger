@@ -6,5 +6,5 @@
 | [entity-definitions.md](entity-definitions.md) | 31 实体建模清单、零值安全规则与 11 维库存数学公式 |
 | [state-machines-and-actions.md](state-machines-and-actions.md) | 六态解耦状态机、31 项实体动作与 1 项应用动作清单 |
 | [blocks-definition.md](blocks-definition.md) | 11 个多文件 Go 功能块职责、预算与防错不变量 |
-| [page-data-contract.md](page-data-contract.md) | 29 页树形工作台、42 数据源与金额分/元定标约定 |
+| [page-data-contract.md](page-data-contract.md) | 59 页多文件树形工作台、69 数据源与金额分/元定标约定 |
 | [authorization-coverage.md](authorization-coverage.md) | 8 套 CAS 授权模板与 Endpoint 无动作权约束 |

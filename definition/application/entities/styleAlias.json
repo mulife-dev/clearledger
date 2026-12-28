@@ -333,6 +333,38 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "spuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      },
+      {
+        "field": "skuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "key": "sku-spu",
+        "left": [
+          "skuId",
+          "spuId"
+        ],
+        "right": [
+          "spuId"
+        ],
+        "when": {
+          "field": "skuId",
+          "present": true
+        }
+      }
+    ],
     "state": {
       "field": "status",
       "initial": "temp",

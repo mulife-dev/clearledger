@@ -1,0 +1,71 @@
+{
+  "key": "style-form",
+  "title": "款档案表单",
+  "routes": [
+    "/style-form",
+    "/style-form/:id"
+  ],
+  "navigation": false,
+  "layout": {
+    "type": "grouped-form",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [
+    "id"
+  ],
+  "routeParameterRules": {
+    "id": {
+      "requiredForRoutes": [
+        "/style-form/:id"
+      ]
+    }
+  },
+  "components": [
+    {
+      "key": "style-form-form",
+      "type": "entity-form",
+      "dataSources": [
+        "D-spuStyle",
+        "O-party"
+      ],
+      "parameters": {
+        "id": {
+          "from": "route",
+          "name": "id"
+        }
+      },
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/spuStyle",
+        "recordSource": "D-spuStyle",
+        "loadRecordWhen": "id-present",
+        "submitWritableFieldsOnly": true,
+        "sections": [
+          {
+            "title": "款式信息",
+            "fields": [
+              "name",
+              "category",
+              "season",
+              "fabric",
+              "collar",
+              "silhouette",
+              "notes",
+              "defaultSupplierId"
+            ]
+          }
+        ],
+        "readonlyFields": [
+          "version",
+          "styleCode",
+          "status"
+        ]
+      }
+    }
+  ],
+  "description": "款档案表单"
+}

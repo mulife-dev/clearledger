@@ -1,0 +1,21 @@
+{
+  "key": "G-po-status",
+  "entity": "/clearLedger/purchaseOrder",
+  "mode": "group",
+  "fields": [
+    "id",
+    "status"
+  ],
+  "groupBy": [
+    "status"
+  ],
+  "metrics": [
+    {
+      "key": "count",
+      "operation": "count"
+    }
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

@@ -397,7 +397,7 @@
       },
       {
         "key": "update",
-        "enabled": true
+        "enabled": false
       },
       {
         "key": "delete",
@@ -413,7 +413,10 @@
     "appendOnly": false,
     "versionField": "version",
     "immutable": [
-      "lineKey"
+      "lineKey",
+      "purchaseOrderId",
+      "lineMode",
+      "orderedQty"
     ],
     "audit": {
       "createdAtField": "createdAt",
@@ -421,6 +424,32 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "references": [
+      {
+        "field": "purchaseOrderId",
+        "targetField": "status",
+        "allowed": [
+          "draft",
+          "confirmed",
+          "closed"
+        ]
+      },
+      {
+        "field": "skuId",
+        "targetField": "status",
+        "allowed": [
+          "active"
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "key": "received-lte-ordered",
+        "field": "receivedQty",
+        "operator": "lte",
+        "otherField": "orderedQty"
+      }
+    ],
     "actions": [
       {
         "key": "patch-unit-price",

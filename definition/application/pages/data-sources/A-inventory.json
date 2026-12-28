@@ -1,0 +1,36 @@
+{
+  "key": "A-inventory",
+  "entity": "/clearLedger/inventoryBalance",
+  "mode": "aggregate",
+  "fields": [
+    "id",
+    "onHandGood",
+    "availableQty",
+    "negativeDebtQty",
+    "status"
+  ],
+  "metrics": [
+    {
+      "key": "skuBalanceCount",
+      "operation": "count"
+    },
+    {
+      "key": "onHandSum",
+      "operation": "sum",
+      "field": "onHandGood"
+    },
+    {
+      "key": "availableSum",
+      "operation": "sum",
+      "field": "availableQty"
+    },
+    {
+      "key": "negativeDebtSum",
+      "operation": "sum",
+      "field": "negativeDebtQty"
+    }
+  ],
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}
