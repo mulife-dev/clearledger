@@ -175,38 +175,54 @@ def validate() -> list[str]:
                     }:
                         fail(errors, f"{sf}: unexpected import {imp!r}")
 
-    # Precompute server-injected / system-managed fields and declared action keys per entity
+    # Precompute server-injected / system-managed fields, form-reserved fields, and declared action keys per entity
     server_injected: dict[str, set[str]] = {}
     protected_fields: dict[str, set[str]] = {}
+    form_reserved: dict[str, set[str]] = {}
     declared_action_keys: dict[str, set[str]] = {}
     for name, ent in entities.items():
         inj: set[str] = set()
         prot: set[str] = set()
+        fres: set[str] = {"namespace"}
+        for f in ent["fields"]:
+            if f["spec"].get("primaryKey"):
+                fres.add(f["name"])
         for blk in ent.get("blockInfo", []):
             if blk.get("key") == "codeGenerator":
                 bf = ((blk.get("stageInfo") or {}).get("functions") or {}).get("insert", {}).get("bindField")
                 if bf:
                     inj.add(bf)
                     prot.add(bf)
+                    fres.add(bf)
         wr_e = ent.get("writeRules") or {}
         if wr_e.get("versionField"):
             prot.add(wr_e["versionField"])
+            fres.add(wr_e["versionField"])
         for af in (wr_e.get("audit") or {}).values():
             prot.add(af)
+            fres.add(af)
         for comp in wr_e.get("computed", []):
             if comp.get("targetField"):
                 inj.add(comp["targetField"])
                 prot.add(comp["targetField"])
-        if (wr_e.get("state") or {}).get("field"):
-            prot.add(wr_e["state"]["field"])
+                fres.add(comp["targetField"])
+        state_e = wr_e.get("state") or {}
+        if state_e.get("field"):
+            prot.add(state_e["field"])
+            if not state_e.get("editableTransitions"):
+                fres.add(state_e["field"])
         act_keys: set[str] = set()
         for a in wr_e.get("actions", []):
             act_keys.add(a["key"])
             for mk in ("timeField", "subjectField"):
                 if a.get(mk):
                     prot.add(a[mk])
+                    fres.add(a[mk])
+            for inf in a.get("inputFields", []):
+                fres.add(inf)
         server_injected[name] = inj
         protected_fields[name] = prot
+        form_reserved[name] = fres
         declared_action_keys[name] = act_keys
 
     # 3. Validate writeRules & ScriptActionEffect bindings
@@ -508,11 +524,29 @@ def validate() -> list[str]:
                         for fld in sec.get("fields", []):
                             if fld not in fmap:
                                 fail(errors, f"Page {pg['key']}.{comp['key']}: missing form field {ent_name}.{fld}")
+                                continue
                             if fld in server_injected[ent_name]:
                                 fail(errors, f"Page {pg['key']}.{comp['key']}: server-injected field {ent_name}.{fld} must not be editable in form")
+                            if fld in form_reserved[ent_name]:
+                                fail(errors, f"Page {pg['key']}.{comp['key']}: reserved/action-controlled field {ent_name}.{fld} must not be editable in frozen form")
+                            f_spec = fmap[fld]["spec"]
+                            if "detail" not in f_spec.get("viewDeclare", []):
+                                fail(errors, f"Page {pg['key']}.{comp['key']}: form field {ent_name}.{fld} missing detail viewDeclare")
+                            ftoks = [t.split("=")[0] for t in f_spec.get("constraint", "").split(",") if t]
+                            if "ro" in ftoks or "wo" in ftoks:
+                                fail(errors, f"Page {pg['key']}.{comp['key']}: ro/wo field {ent_name}.{fld} must not be editable in frozen form")
                     for pf in props.get("createPrefill", []):
                         if pf not in fmap:
                             fail(errors, f"Page {pg['key']}.{comp['key']}: createPrefill field {ent_name}.{pf} missing")
+                            continue
+                        if pf in form_reserved[ent_name]:
+                            fail(errors, f"Page {pg['key']}.{comp['key']}: createPrefill reserved/action-controlled field {ent_name}.{pf} forbidden")
+                        f_spec = fmap[pf]["spec"]
+                        if "detail" not in f_spec.get("viewDeclare", []):
+                            fail(errors, f"Page {pg['key']}.{comp['key']}: createPrefill field {ent_name}.{pf} missing detail viewDeclare")
+                        ftoks = [t.split("=")[0] for t in f_spec.get("constraint", "").split(",") if t]
+                        if "ro" in ftoks or "wo" in ftoks:
+                            fail(errors, f"Page {pg['key']}.{comp['key']}: createPrefill ro/wo field {ent_name}.{pf} forbidden")
                     rs = props.get("recordSource")
                     if rs and rs not in ds_map:
                         fail(errors, f"Page {pg['key']}.{comp['key']}: recordSource {rs!r} missing")

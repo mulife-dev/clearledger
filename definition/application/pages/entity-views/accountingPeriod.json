@@ -58,8 +58,7 @@
         "title": "财务锁账期",
         "fields": [
           "periodKey",
-          "storeId",
-          "lockBeforeDate"
+          "storeId"
         ]
       }
     ]
@@ -119,14 +118,14 @@
       "description": "",
       "type": "string",
       "required": false,
-      "readonly": false,
+      "readonly": true,
       "searchable": true,
       "sortable": true,
       "order": 4,
       "span": 12,
       "hiddenInList": false,
-      "hiddenInCreate": false,
-      "hiddenInUpdate": false,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
       "widget": "input"
     },
     {

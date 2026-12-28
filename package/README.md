@@ -1,9 +1,9 @@
 # ClearLedger 候选模型包（官方 magicRunner 打包）
 
-- 包文件：`package.zip`（sha256:4106cc331d662f414ea169c94dda87f13918bc9013963a014458c1163cefbbf2）
-- `modelDigest`：`sha256:26653523a459910562b177504c93c4f94ce641e3ee7112fae6c2488a8ae3f0bd`
-- `artifactDigest`：`sha256:b5b6108ef28e3a0fd0327babc739041f4153a2ddd476f21a53672ec4e2c0d117`
-- `pageDigest`：`sha256:267e559a7e90dfe0e43adaeb6b7d0595b57f03396edd1e4b442389a741e08783`
+- 包文件：`package.zip`（sha256:5f7e93124182d4d2b073af29c9e9add2468d5c6b27c5879428e338ab0c4e703d）
+- `modelDigest`：`sha256:93d6ef9602378c3197bb285ac24815622b75885a004708cb924e218e055ecba5`
+- `artifactDigest`：`sha256:3d25d664e4776ee23ebdbbf0901d2e812123f63e9d24eeaac73a5d29b05828cc`
+- `pageDigest`：`sha256:548573e66c523e602a68d86948000e23a267e5355b7f362b03747559a4e93ba6`
 - `functionBlocksDigest`：`sha256:eec7352911bbe06b569624762f5651e659402a1f3185c362361dd2e5eb752b9c`
-- `packageDigest`：`sha256:7eedf2057a066951bcacaee48df89128da7a1f8cff7ae5be050b906a8c04a0f9`
-- 状态：已通过官方 `magicRunner` `modelpackage.Build` / `Parse` / `ParseUnpacked`、`applicationpagecapability.Inspect`（Ready: true, 0 issues）、`ValidatePageActionRuntimeMaterial` 与 `orm.PreflightSchemaChange` 校验；尚未完成 Live 部署验收。
+- `packageDigest`：`sha256:1af27986d0c8ae203881e8cb87d953febc7443479c68e81c0e968772f641fad2`
+- 状态：已通过官方 `magicRunner` `modelpackage.Build` / `Parse` / `ParseUnpacked`、`applicationpagecapability.Inspect`（Ready: true, 0 issues）、`ValidatePageActionRuntimeMaterial`、`panel/biz` `validateModelPackageRuntimeCapabilities` 与 `orm.PreflightSchemaChange` 校验；尚未完成 Live 部署验收。

@@ -2022,6 +2022,7 @@ def build_entity_view(ent: dict[str, Any]) -> dict[str, Any]:
         for k in ("timeField", "subjectField"):
             if a.get(k):
                 action_fields.add(a[k])
+        action_fields.update(a.get("inputFields", []))
     codegen_set = {b["stageInfo"]["functions"]["insert"]["bindField"] for b in ent.get("blockInfo", []) if b["key"] == "codeGenerator"}
 
     fields_view = []
@@ -2570,7 +2571,7 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         simple_table_page("policies", "门店策略与账期", "storePolicy", "R-storePolicy", ["policyKey", "storeId", "allowNegativeStock", "costMethod", "delayedPriceStrategy", "landedCostMode", "preferMemoryPrice", "enableDailyClosing"], create_page="policy-form", editor_page="policy-form"),
         edit_form_page("policy-form", "门店策略表单", "storePolicy", "D-storePolicy", ["O-store"], [{"title": "策略配置", "fields": ["policyKey", "storeId", "allowNegativeStock", "costMethod", "delayedPriceStrategy", "landedCostMode", "preferMemoryPrice", "enableDailyClosing"]}]),
         simple_table_page("periods", "财务锁账期", "accountingPeriod", "R-accountingPeriod", ["periodKey", "storeId", "lockBeforeDate", "status"], ["accountingPeriod.lock", "accountingPeriod.unlock"], create_page="period-create"),
-        create_form_page("period-create", "新建财务账期", "accountingPeriod", ["O-store"], [{"title": "账期信息", "fields": ["periodKey", "storeId", "lockBeforeDate"]}]),
+        create_form_page("period-create", "新建财务账期", "accountingPeriod", ["O-store"], [{"title": "账期信息", "fields": ["periodKey", "storeId"]}], readonly_fields=["version", "status", "lockBeforeDate"]),
         # Catalog & Prices
         simple_table_page("styles", "款档案", "spuStyle", "R-spuStyle", ["styleCode", "name", "category", "season", "status"], ["spuStyle.archive", "spuStyle.restore"], detail_page="style-detail", create_page="style-form", editor_page="style-form"),
         detail_page(

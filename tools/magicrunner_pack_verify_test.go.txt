@@ -296,7 +296,7 @@ func TestClearLedgerOfficialBuildAndVerify(t *testing.T) {
 			"- `pageDigest`：`%s`\n"+
 			"- `functionBlocksDigest`：`%s`\n"+
 			"- `packageDigest`：`%s`\n"+
-			"- 状态：已通过官方 `magicRunner` `modelpackage.Build` / `Parse` / `ParseUnpacked`、`applicationpagecapability.Inspect`（Ready: true, 0 issues）、`ValidatePageActionRuntimeMaterial` 与 `orm.PreflightSchemaChange` 校验；尚未完成 Live 部署验收。\n",
+			"- 状态：已通过官方 `magicRunner` `modelpackage.Build` / `Parse` / `ParseUnpacked`、`applicationpagecapability.Inspect`（Ready: true, 0 issues）、`ValidatePageActionRuntimeMaterial`、`panel/biz` `validateModelPackageRuntimeCapabilities` 与 `orm.PreflightSchemaChange` 校验；尚未完成 Live 部署验收。\n",
 		built.TransportDigest, built.ModelDigest, built.ArtifactDigest, built.PageDigest, built.FunctionBlocksDigest, built.PackageDigest,
 	)
 	if err := os.WriteFile(filepath.Join(pkgDir, "README.md"), []byte(pkgReadme), 0o644); err != nil {

@@ -31,13 +31,14 @@
             "title": "账期信息",
             "fields": [
               "periodKey",
-              "storeId",
-              "lockBeforeDate"
+              "storeId"
             ]
           }
         ],
         "readonlyFields": [
-          "version"
+          "version",
+          "status",
+          "lockBeforeDate"
         ]
       }
     }

@@ -1,0 +1,51 @@
+package biz
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"os"
+	"path/filepath"
+	"testing"
+
+	cd "github.com/muidea/magicCommon/def"
+	"github.com/muidea/magicRunner/internal/modules/kernel/panel/pkg/modelpackage"
+)
+
+func TestClearLedgerPanelBizImportCapabilities(t *testing.T) {
+	clRoot := os.Getenv("CLEARLEDGER_ROOT")
+	if clRoot == "" {
+		t.Skip("CLEARLEDGER_ROOT not set")
+	}
+	zipPath := filepath.Join(clRoot, "package", "package.zip")
+	raw, err := os.ReadFile(zipPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", zipPath, err)
+	}
+	parsed, err := modelpackage.Parse(raw)
+	if err != nil {
+		t.Fatalf("modelpackage.Parse FAILED: %v", err)
+	}
+
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate ed25519 test key: %v", err)
+	}
+	prevSigning := modelEntityActionSigningMaterial
+	prevAssetReady := modelPackageAssetRuntimeReadiness
+	t.Cleanup(func() {
+		modelEntityActionSigningMaterial = prevSigning
+		modelPackageAssetRuntimeReadiness = prevAssetReady
+	})
+	signingEncoded := []byte(base64.RawURLEncoding.EncodeToString(private))
+	modelEntityActionSigningMaterial = func() ([]byte, error) { return signingEncoded, nil }
+	modelPackageAssetRuntimeReadiness = func() *cd.Error { return nil }
+
+	if capErr := validateModelPackageRuntimeCapabilities(context.Background(), parsed); capErr != nil {
+		t.Fatalf("validateModelPackageRuntimeCapabilities FAILED (code=%d): %s", capErr.Code, capErr.Message)
+	}
+	t.Logf("PANEL_BIZ_IMPORT_CAPABILITIES_OK: app=%s modelDigest=%s artifactDigest=%s pages=%d blocks=%d",
+		parsed.Artifact.ApplicationKey, parsed.ModelDigest, parsed.ArtifactDigest,
+		len(parsed.Artifact.Pages.Pages), len(parsed.Artifact.FunctionBlocks.Index.Definitions))
+}
