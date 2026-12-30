@@ -564,6 +564,10 @@ def validate() -> list[str]:
     covered_entities: set[str] = set()
     wired_actions: set[tuple[str, str]] = set()
     forms_by_ent: dict[str, list[tuple[str, str]]] = {}
+    inline_create_ents: set[str] = set()
+    inline_update_ents: set[str] = set()
+    selected_detail_actions: dict[str, set[str]] = {}
+    used_ds: set[str] = set()
     mounted_builtin_perms: set[str] = set()
     for pg in pages_list:
         for ta in pg.get("toolbarActions", []):
@@ -582,7 +586,15 @@ def validate() -> list[str]:
             for dsk in comp.get("dataSources", []):
                 if dsk not in ds_map:
                     fail(errors, f"Page {pg['key']}.{comp['key']}: unknown dataSource {dsk}")
+                else:
+                    used_ds.add(dsk)
             props = comp.get("properties", {})
+            for lb in (props.get("linkBindings") or {}).values():
+                if isinstance(lb, dict) and lb.get("source"):
+                    if lb["source"] not in ds_map:
+                        fail(errors, f"Page {pg['key']}.{comp['key']}: linkBinding source {lb['source']!r} missing")
+                    else:
+                        used_ds.add(lb["source"])
             ub = props.get("unauthorizedBehavior", "")
             if ub not in VALID_UNAUTHORIZED_BEHAVIORS:
                 fail(errors, f"Page {pg['key']}.{comp['key']}: invalid unauthorizedBehavior {ub!r}")
@@ -595,6 +607,14 @@ def validate() -> list[str]:
                     got_filters = props.get("filters", [])
                     if got_filters != want_filters:
                         fail(errors, f"Page {pg['key']}.{comp['key']}: filters {got_filters} != dataSource {ds_obj['key']} filters {want_filters}")
+                if props.get("selectionFrom") and (props.get("actions") or props.get("readonly") is False):
+                    first_ds = comp["dataSources"][0]
+                    paired = any(
+                        other.get("type") == "grouped-board" and first_ds in (other.get("dataSources") or [])
+                        for other in pg.get("components", [])
+                    )
+                    if not paired:
+                        fail(errors, f"Page {pg['key']}.{comp['key']}: selectionFrom with actions or non-readonly requires a paired grouped-board sharing {first_ds}")
             ent_path = props.get("entity")
             ent_name = ent_path.split("/")[-1] if ent_path else None
             if ent_path:
@@ -643,8 +663,15 @@ def validate() -> list[str]:
                         if "ro" in ftoks or "wo" in ftoks:
                             fail(errors, f"Page {pg['key']}.{comp['key']}: createPrefill ro/wo field {ent_name}.{pf} forbidden")
                     rs = props.get("recordSource")
-                    if rs and rs not in ds_map:
-                        fail(errors, f"Page {pg['key']}.{comp['key']}: recordSource {rs!r} missing")
+                    if rs:
+                        if rs not in ds_map:
+                            fail(errors, f"Page {pg['key']}.{comp['key']}: recordSource {rs!r} missing")
+                        else:
+                            used_ds.add(rs)
+            if ctype == "selected-entity-detail" and ent_name:
+                for ak in props.get("actions", []):
+                    if ak.startswith(f"{ent_name}."):
+                        selected_detail_actions.setdefault(ent_name, set()).add(ak.split(".", 1)[1])
             if ctype == "related-records":
                 if not ent_name or ent_name not in entities:
                     fail(errors, f"Page {pg['key']}.{comp['key']}: invalid related-records entity {ent_path!r}")
@@ -657,6 +684,10 @@ def validate() -> list[str]:
                             fail(errors, f"Page {pg['key']}.{comp['key']}: related-records createPrefill item missing field/from/path")
                     ie = props.get("inlineEdit")
                     if ie and ie.get("enabled"):
+                        if ie.get("allowCreate"):
+                            inline_create_ents.add(ent_name)
+                        if ie.get("allowUpdate"):
+                            inline_update_ents.add(ent_name)
                         ie_fields = ie.get("fields") or []
                         if not (1 <= len(ie_fields) <= 24):
                             fail(errors, f"Page {pg['key']}.{comp['key']}: inlineEdit.fields must contain 1..24 fields")
@@ -679,7 +710,12 @@ def validate() -> list[str]:
             for ak in props.get("actions", []):
                 if "." in ak:
                     en, a = ak.split(".", 1)
-                    if (f"{pkg_path}/{en}", a) not in declared_eas:
+                    if ctype == "selected-entity-detail" and a in {"create", "update", "delete"}:
+                        ent_obj = entities.get(en)
+                        caps = {c["key"]: c["enabled"] for c in ent_obj["serviceExpose"]["capabilities"]} if ent_obj else {}
+                        if not ent_obj or not caps.get(a) or a not in (pages_index.get("actions") or {}).get(en, []):
+                            fail(errors, f"Page {pg['key']}.{comp['key']}: CRUD action {ak} not enabled in serviceExpose/pages.actions")
+                    elif (f"{pkg_path}/{en}", a) not in declared_eas:
                         fail(errors, f"Page {pg['key']}.{comp['key']}: unknown action {ak}")
                     else:
                         wired_actions.add((f"{pkg_path}/{en}", a))
@@ -728,11 +764,41 @@ def validate() -> list[str]:
 
     for ename, acts in sorted((pages_index.get("actions") or {}).items()):
         fs = forms_by_ent.get(ename, [])
+        sel_acts = selected_detail_actions.get(ename, set())
         for a in acts:
-            if a == "create" and not any(m != "update" for m, _ in fs):
-                fail(errors, f"pages.actions {ename}.create: missing matching entity-form consumer")
-            if a == "update" and not any(m != "create" and bool(rs) for m, rs in fs):
-                fail(errors, f"pages.actions {ename}.update: missing matching entity-form update consumer with recordSource")
+            if a == "create":
+                ok_create = any(m != "update" for m, _ in fs) or "create" in sel_acts
+                if not ok_create:
+                    fail(errors, f"pages.actions {ename}.create: missing matching entity-form or selected-entity-detail consumer")
+            if a == "update":
+                ok_update = any(m != "create" and bool(rs) for m, rs in fs) or "update" in sel_acts
+                if not ok_update:
+                    fail(errors, f"pages.actions {ename}.update: missing matching entity-form or selected-entity-detail update consumer")
+
+    for ename, ent in sorted(entities.items()):
+        fs = forms_by_ent.get(ename, [])
+        sel_acts = selected_detail_actions.get(ename, set())
+        caps = {c["key"]: c["enabled"] for c in ent["serviceExpose"]["capabilities"]}
+        if caps.get("create"):
+            ok_create = (
+                any(m != "update" for m, _ in fs)
+                or "create" in sel_acts
+                or ename in inline_create_ents
+            )
+            if not ok_create:
+                fail(errors, f"Entity {ename}: serviceExpose create=true has no UI create consumer (entity-form, selected-entity-detail, or inlineEdit)")
+        if caps.get("update"):
+            ok_update = (
+                any(m != "create" and bool(rs) for m, rs in fs)
+                or "update" in sel_acts
+                or ename in inline_update_ents
+            )
+            if not ok_update:
+                fail(errors, f"Entity {ename}: serviceExpose update=true has no UI update consumer (entity-form, selected-entity-detail, or inlineEdit)")
+
+    unused_ds = sorted(set(ds_map) - used_ds)
+    if unused_ds:
+        fail(errors, f"Unused dataSources detected: {unused_ds}")
 
     if covered_entities != expected_ev:
         fail(errors, f"Entities missing page components: {sorted(expected_ev - covered_entities)}")

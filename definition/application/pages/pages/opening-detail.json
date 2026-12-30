@@ -171,14 +171,6 @@
       "properties": {
         "entity": "/clearLedger/openingStockLine",
         "relationField": "batchId",
-        "createPage": "opening-line-create",
-        "createPrefill": [
-          {
-            "field": "batchId",
-            "from": "routeRecord",
-            "path": "id"
-          }
-        ],
         "inlineEdit": {
           "enabled": true,
           "fields": [

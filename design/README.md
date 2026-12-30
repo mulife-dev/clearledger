@@ -6,5 +6,5 @@
 | [entity-definitions.md](entity-definitions.md) | 31 实体建模清单、零值安全规则、`fileRefs`/`serviceExpose`/`checks` 与 11 维库存数学公式 |
 | [state-machines-and-actions.md](state-machines-and-actions.md) | 六态解耦状态机、33 项实体动作与 1 项应用动作清单（含 `MP-02` 分档预算与 `action:*` 暴露） |
 | [blocks-definition.md](blocks-definition.md) | 12 个多文件 Go 功能块职责、`MP-02` 条件过滤、`MP-05` 结构化业务错误与防错不变量 |
-| [page-data-contract.md](page-data-contract.md) | 59 页多文件树形工作台、75 数据源、行内编辑、筛选、趋势图与金额元定标约定 |
+| [page-data-contract.md](page-data-contract.md) | 37 页业务场景工作台（5 组 14 项主导航）、61 数据源、指标下钻、行内编辑与金额元定标约定 |
 | [authorization-coverage.md](authorization-coverage.md) | 8 套 CAS 授权模板（`observation-ops` `scene: "usage"`）、内建权限收敛与 Endpoint 无动作权约束 |

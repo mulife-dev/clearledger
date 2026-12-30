@@ -8,62 +8,42 @@
   "navigationMode": "tree",
   "navigation": [
     {
-      "group": "运营总览",
+      "group": "经营驾驶舱",
       "children": [
         "overview",
         "screen"
       ]
     },
     {
-      "group": "组织与策略",
+      "group": "销售与履约",
       "children": [
-        "stores",
-        "warehouses",
-        "bindings",
-        "policies",
-        "periods"
+        "sales",
+        "shipments",
+        "after-sales"
       ]
     },
     {
-      "group": "商品与价目",
+      "group": "采购与库存",
       "children": [
-        "styles",
-        "skus",
-        "aliases",
-        "prices"
-      ]
-    },
-    {
-      "group": "往来方档案",
-      "children": [
-        "parties"
-      ]
-    },
-    {
-      "group": "库存与期初",
-      "children": [
+        "purchases",
+        "receipts",
         "inventory",
-        "ledgers",
         "opening"
       ]
     },
     {
-      "group": "采购与分款",
+      "group": "资金与往来",
       "children": [
-        "purchases",
-        "purchase-lines",
-        "receipts",
-        "costs"
+        "payments",
+        "parties"
       ]
     },
     {
-      "group": "销售售后与资金",
+      "group": "商品与配置",
       "children": [
-        "sales",
-        "shipments",
-        "after-sales",
-        "payments",
-        "print-snapshots"
+        "styles",
+        "prices",
+        "org-setup"
       ]
     }
   ],
@@ -75,166 +55,6 @@
     {
       "key": "screen",
       "path": "pages/screen.json"
-    },
-    {
-      "key": "stores",
-      "path": "pages/stores.json"
-    },
-    {
-      "key": "store-form",
-      "path": "pages/store-form.json"
-    },
-    {
-      "key": "warehouses",
-      "path": "pages/warehouses.json"
-    },
-    {
-      "key": "warehouse-form",
-      "path": "pages/warehouse-form.json"
-    },
-    {
-      "key": "bindings",
-      "path": "pages/bindings.json"
-    },
-    {
-      "key": "binding-form",
-      "path": "pages/binding-form.json"
-    },
-    {
-      "key": "policies",
-      "path": "pages/policies.json"
-    },
-    {
-      "key": "policy-form",
-      "path": "pages/policy-form.json"
-    },
-    {
-      "key": "periods",
-      "path": "pages/periods.json"
-    },
-    {
-      "key": "period-create",
-      "path": "pages/period-create.json"
-    },
-    {
-      "key": "styles",
-      "path": "pages/styles.json"
-    },
-    {
-      "key": "style-detail",
-      "path": "pages/style-detail.json"
-    },
-    {
-      "key": "style-form",
-      "path": "pages/style-form.json"
-    },
-    {
-      "key": "skus",
-      "path": "pages/skus.json"
-    },
-    {
-      "key": "sku-form",
-      "path": "pages/sku-form.json"
-    },
-    {
-      "key": "aliases",
-      "path": "pages/aliases.json"
-    },
-    {
-      "key": "alias-form",
-      "path": "pages/alias-form.json"
-    },
-    {
-      "key": "media-form",
-      "path": "pages/media-form.json"
-    },
-    {
-      "key": "prices",
-      "path": "pages/prices.json"
-    },
-    {
-      "key": "price-form",
-      "path": "pages/price-form.json"
-    },
-    {
-      "key": "parties",
-      "path": "pages/parties.json"
-    },
-    {
-      "key": "party-detail",
-      "path": "pages/party-detail.json"
-    },
-    {
-      "key": "party-form",
-      "path": "pages/party-form.json"
-    },
-    {
-      "key": "party-address-form",
-      "path": "pages/party-address-form.json"
-    },
-    {
-      "key": "inventory",
-      "path": "pages/inventory.json"
-    },
-    {
-      "key": "ledgers",
-      "path": "pages/ledgers.json"
-    },
-    {
-      "key": "opening",
-      "path": "pages/opening.json"
-    },
-    {
-      "key": "opening-detail",
-      "path": "pages/opening-detail.json"
-    },
-    {
-      "key": "opening-create",
-      "path": "pages/opening-create.json"
-    },
-    {
-      "key": "opening-line-create",
-      "path": "pages/opening-line-create.json"
-    },
-    {
-      "key": "purchases",
-      "path": "pages/purchases.json"
-    },
-    {
-      "key": "po-detail",
-      "path": "pages/po-detail.json"
-    },
-    {
-      "key": "po-create",
-      "path": "pages/po-create.json"
-    },
-    {
-      "key": "purchase-lines",
-      "path": "pages/purchase-lines.json"
-    },
-    {
-      "key": "po-line-create",
-      "path": "pages/po-line-create.json"
-    },
-    {
-      "key": "receipts",
-      "path": "pages/receipts.json"
-    },
-    {
-      "key": "receipt-detail",
-      "path": "pages/receipt-detail.json"
-    },
-    {
-      "key": "receipt-create",
-      "path": "pages/receipt-create.json"
-    },
-    {
-      "key": "receipt-alloc-create",
-      "path": "pages/receipt-alloc-create.json"
-    },
-    {
-      "key": "costs",
-      "path": "pages/costs.json"
     },
     {
       "key": "sales",
@@ -249,10 +69,6 @@
       "path": "pages/so-create.json"
     },
     {
-      "key": "so-line-create",
-      "path": "pages/so-line-create.json"
-    },
-    {
       "key": "shipments",
       "path": "pages/shipments.json"
     },
@@ -263,10 +79,6 @@
     {
       "key": "shipment-create",
       "path": "pages/shipment-create.json"
-    },
-    {
-      "key": "shipment-item-create",
-      "path": "pages/shipment-item-create.json"
     },
     {
       "key": "after-sales",
@@ -281,8 +93,44 @@
       "path": "pages/as-create.json"
     },
     {
-      "key": "as-line-create",
-      "path": "pages/as-line-create.json"
+      "key": "purchases",
+      "path": "pages/purchases.json"
+    },
+    {
+      "key": "po-detail",
+      "path": "pages/po-detail.json"
+    },
+    {
+      "key": "po-create",
+      "path": "pages/po-create.json"
+    },
+    {
+      "key": "receipts",
+      "path": "pages/receipts.json"
+    },
+    {
+      "key": "receipt-detail",
+      "path": "pages/receipt-detail.json"
+    },
+    {
+      "key": "receipt-create",
+      "path": "pages/receipt-create.json"
+    },
+    {
+      "key": "inventory",
+      "path": "pages/inventory.json"
+    },
+    {
+      "key": "opening",
+      "path": "pages/opening.json"
+    },
+    {
+      "key": "opening-detail",
+      "path": "pages/opening-detail.json"
+    },
+    {
+      "key": "opening-create",
+      "path": "pages/opening-create.json"
     },
     {
       "key": "payments",
@@ -297,12 +145,56 @@
       "path": "pages/pay-create.json"
     },
     {
-      "key": "settlement-create",
-      "path": "pages/settlement-create.json"
+      "key": "period-create",
+      "path": "pages/period-create.json"
     },
     {
-      "key": "print-snapshots",
-      "path": "pages/print-snapshots.json"
+      "key": "parties",
+      "path": "pages/parties.json"
+    },
+    {
+      "key": "party-detail",
+      "path": "pages/party-detail.json"
+    },
+    {
+      "key": "party-form",
+      "path": "pages/party-form.json"
+    },
+    {
+      "key": "styles",
+      "path": "pages/styles.json"
+    },
+    {
+      "key": "style-detail",
+      "path": "pages/style-detail.json"
+    },
+    {
+      "key": "style-form",
+      "path": "pages/style-form.json"
+    },
+    {
+      "key": "media-form",
+      "path": "pages/media-form.json"
+    },
+    {
+      "key": "prices",
+      "path": "pages/prices.json"
+    },
+    {
+      "key": "price-form",
+      "path": "pages/price-form.json"
+    },
+    {
+      "key": "org-setup",
+      "path": "pages/org-setup.json"
+    },
+    {
+      "key": "binding-form",
+      "path": "pages/binding-form.json"
+    },
+    {
+      "key": "policy-form",
+      "path": "pages/policy-form.json"
     }
   ],
   "dataSources": [
@@ -423,10 +315,6 @@
       "path": "data-sources/R-openingStockLine.json"
     },
     {
-      "key": "R-purchaseOrder",
-      "path": "data-sources/R-purchaseOrder.json"
-    },
-    {
       "key": "R-purchaseLine",
       "path": "data-sources/R-purchaseLine.json"
     },
@@ -441,10 +329,6 @@
     {
       "key": "R-skuCostLedger",
       "path": "data-sources/R-skuCostLedger.json"
-    },
-    {
-      "key": "R-salesOrder",
-      "path": "data-sources/R-salesOrder.json"
     },
     {
       "key": "R-salesLine",
@@ -479,14 +363,6 @@
       "path": "data-sources/R-printSnapshot.json"
     },
     {
-      "key": "D-store",
-      "path": "data-sources/D-store.json"
-    },
-    {
-      "key": "D-warehouse",
-      "path": "data-sources/D-warehouse.json"
-    },
-    {
       "key": "D-storeWarehouseBinding",
       "path": "data-sources/D-storeWarehouseBinding.json"
     },
@@ -499,14 +375,6 @@
       "path": "data-sources/D-spuStyle.json"
     },
     {
-      "key": "D-skuItem",
-      "path": "data-sources/D-skuItem.json"
-    },
-    {
-      "key": "D-styleAlias",
-      "path": "data-sources/D-styleAlias.json"
-    },
-    {
       "key": "D-styleMediaEvidence",
       "path": "data-sources/D-styleMediaEvidence.json"
     },
@@ -517,10 +385,6 @@
     {
       "key": "D-party",
       "path": "data-sources/D-party.json"
-    },
-    {
-      "key": "D-partyAddress",
-      "path": "data-sources/D-partyAddress.json"
     },
     {
       "key": "D-openingStockBatch",
@@ -571,40 +435,12 @@
       "path": "data-sources/O-party.json"
     },
     {
-      "key": "O-openingStockBatch",
-      "path": "data-sources/O-openingStockBatch.json"
-    },
-    {
       "key": "O-purchaseOrder",
       "path": "data-sources/O-purchaseOrder.json"
     },
     {
-      "key": "O-purchaseLine",
-      "path": "data-sources/O-purchaseLine.json"
-    },
-    {
-      "key": "O-receiptBatch",
-      "path": "data-sources/O-receiptBatch.json"
-    },
-    {
       "key": "O-salesOrder",
       "path": "data-sources/O-salesOrder.json"
-    },
-    {
-      "key": "O-salesLine",
-      "path": "data-sources/O-salesLine.json"
-    },
-    {
-      "key": "O-shipment",
-      "path": "data-sources/O-shipment.json"
-    },
-    {
-      "key": "O-afterSalesOrder",
-      "path": "data-sources/O-afterSalesOrder.json"
-    },
-    {
-      "key": "O-paymentVoucher",
-      "path": "data-sources/O-paymentVoucher.json"
     }
   ],
   "entityViews": [
@@ -763,13 +599,9 @@
       "restore"
     ],
     "skuItem": [
-      "create",
-      "update",
       "change-barcode"
     ],
     "styleAlias": [
-      "create",
-      "update",
       "confirm",
       "disable"
     ],
@@ -787,10 +619,6 @@
       "disable",
       "enable"
     ],
-    "partyAddress": [
-      "create",
-      "update"
-    ],
     "inventoryBalance": [
       "inspect-matrix"
     ],
@@ -799,9 +627,6 @@
       "commit",
       "cancel"
     ],
-    "openingStockLine": [
-      "create"
-    ],
     "purchaseOrder": [
       "create",
       "confirm",
@@ -809,16 +634,12 @@
       "cancel"
     ],
     "purchaseLine": [
-      "create",
       "patch-unit-price"
     ],
     "receiptBatch": [
       "create",
       "allocate",
       "close-batch"
-    ],
-    "receiptAllocation": [
-      "create"
     ],
     "salesOrder": [
       "create",
@@ -830,17 +651,11 @@
       "complete",
       "cancel"
     ],
-    "salesLine": [
-      "create"
-    ],
     "shipment": [
       "create",
       "pack",
       "dispatch",
       "sign"
-    ],
-    "shipmentItem": [
-      "create"
     ],
     "afterSalesOrder": [
       "create",
@@ -848,16 +663,10 @@
       "inspect-goods",
       "close"
     ],
-    "afterSaleLine": [
-      "create"
-    ],
     "paymentVoucher": [
       "create",
       "confirm",
       "reverse"
-    ],
-    "arApSettlement": [
-      "create"
     ]
   },
   "appActions": [

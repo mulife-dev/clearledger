@@ -1,6 +1,6 @@
 {
   "key": "after-sales",
-  "title": "售后退换",
+  "title": "售后退换台",
   "routes": [
     "/after-sales"
   ],
@@ -149,5 +149,5 @@
       }
     }
   ],
-  "description": "售后退换"
+  "description": "售后退换台"
 }

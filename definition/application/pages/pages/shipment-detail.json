@@ -222,14 +222,6 @@
       "properties": {
         "entity": "/clearLedger/shipmentItem",
         "relationField": "shipmentId",
-        "createPage": "shipment-item-create",
-        "createPrefill": [
-          {
-            "field": "shipmentId",
-            "from": "routeRecord",
-            "path": "id"
-          }
-        ],
         "inlineEdit": {
           "enabled": true,
           "fields": [

@@ -246,15 +246,6 @@
       "properties": {
         "entity": "/clearLedger/partyAddress",
         "relationField": "partyId",
-        "createPage": "party-address-form",
-        "editorPage": "party-address-form",
-        "createPrefill": [
-          {
-            "field": "partyId",
-            "from": "routeRecord",
-            "path": "id"
-          }
-        ],
         "inlineEdit": {
           "enabled": true,
           "fields": [

@@ -248,14 +248,6 @@
       "properties": {
         "entity": "/clearLedger/arApSettlement",
         "relationField": "voucherId",
-        "createPage": "settlement-create",
-        "createPrefill": [
-          {
-            "field": "voucherId",
-            "from": "routeRecord",
-            "path": "id"
-          }
-        ],
         "inlineEdit": {
           "enabled": true,
           "fields": [

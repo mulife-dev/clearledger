@@ -3,7 +3,9 @@
   "entity": "/clearLedger/salesOrder",
   "mode": "group",
   "fields": [
-    "status"
+    "id",
+    "status",
+    "storeId"
   ],
   "groupBy": [
     "status"

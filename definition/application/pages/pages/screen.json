@@ -1,6 +1,6 @@
 {
   "key": "screen",
-  "title": "经营监控大屏",
+  "title": "经营大屏",
   "routes": [
     "/screen"
   ],

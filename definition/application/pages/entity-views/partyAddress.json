@@ -6,7 +6,7 @@
     "primaryKey": "id"
   },
   "entry": {
-    "visible": true,
+    "visible": false,
     "kind": "support",
     "title": "往来方多地址"
   },

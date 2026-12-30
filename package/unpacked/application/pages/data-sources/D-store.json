@@ -1,1 +1,0 @@
-{"key":"D-store","entity":"/clearLedger/store","mode":"detail","fields":["id","storeCode","name","storeType","status","version"],"authorization":"validated-tenant-and-instance-and-entity-permissions","instanceScope":"current-installation","record":{"idField":"id","parameter":"id"}}

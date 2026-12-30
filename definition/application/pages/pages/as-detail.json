@@ -177,14 +177,6 @@
       "properties": {
         "entity": "/clearLedger/afterSaleLine",
         "relationField": "afterSalesOrderId",
-        "createPage": "as-line-create",
-        "createPrefill": [
-          {
-            "field": "afterSalesOrderId",
-            "from": "routeRecord",
-            "path": "id"
-          }
-        ],
         "inlineEdit": {
           "enabled": true,
           "fields": [

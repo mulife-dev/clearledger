@@ -1,6 +1,6 @@
 {
   "key": "overview",
-  "title": "清账总览",
+  "title": "经营工作台",
   "routes": [
     "/overview"
   ],
@@ -81,7 +81,63 @@
           "negativeDebtSum",
           "defectiveSum",
           "inTransitSum"
-        ]
+        ],
+        "links": {
+          "skuBalanceCount": "inventory",
+          "onHandSum": "inventory",
+          "availableSum": "inventory",
+          "negativeDebtSum": "inventory",
+          "defectiveSum": "inventory",
+          "inTransitSum": "purchases"
+        },
+        "linkBindings": {
+          "skuBalanceCount": {
+            "source": "R-inventoryBalance",
+            "parameters": [],
+            "preserveWindow": false
+          },
+          "onHandSum": {
+            "source": "R-inventoryBalance",
+            "parameters": [],
+            "preserveWindow": false
+          },
+          "availableSum": {
+            "source": "R-inventoryBalance",
+            "parameters": [],
+            "preserveWindow": false
+          },
+          "negativeDebtSum": {
+            "source": "R-inventoryBalance",
+            "parameters": [
+              {
+                "name": "status",
+                "value": {
+                  "kind": "string",
+                  "text": "negative_debt"
+                }
+              }
+            ],
+            "preserveWindow": false
+          },
+          "defectiveSum": {
+            "source": "R-inventoryBalance",
+            "parameters": [],
+            "preserveWindow": false
+          },
+          "inTransitSum": {
+            "source": "R-purchaseOrder-board",
+            "parameters": [
+              {
+                "name": "status",
+                "value": {
+                  "kind": "string",
+                  "text": "confirmed"
+                }
+              }
+            ],
+            "preserveWindow": false
+          }
+        }
       }
     },
     {
@@ -131,7 +187,29 @@
           "salesCount",
           "salesGrossSum",
           "salesSettledSum"
-        ]
+        ],
+        "links": {
+          "salesCount": "sales",
+          "salesGrossSum": "sales",
+          "salesSettledSum": "sales"
+        },
+        "linkBindings": {
+          "salesCount": {
+            "source": "R-salesOrder-board",
+            "parameters": [],
+            "preserveWindow": false
+          },
+          "salesGrossSum": {
+            "source": "R-salesOrder-board",
+            "parameters": [],
+            "preserveWindow": false
+          },
+          "salesSettledSum": {
+            "source": "R-salesOrder-board",
+            "parameters": [],
+            "preserveWindow": false
+          }
+        }
       }
     },
     {
@@ -175,7 +253,23 @@
         "metrics": [
           "poCount",
           "poTotalSum"
-        ]
+        ],
+        "links": {
+          "poCount": "purchases",
+          "poTotalSum": "purchases"
+        },
+        "linkBindings": {
+          "poCount": {
+            "source": "R-purchaseOrder-board",
+            "parameters": [],
+            "preserveWindow": false
+          },
+          "poTotalSum": {
+            "source": "R-purchaseOrder-board",
+            "parameters": [],
+            "preserveWindow": false
+          }
+        }
       }
     },
     {
@@ -295,5 +389,5 @@
       }
     }
   ],
-  "description": "清账核心进销存总览工作台"
+  "description": "清账核心进销存经营工作台（支持指标下钻至对应业务台）"
 }

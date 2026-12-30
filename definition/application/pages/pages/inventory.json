@@ -1,6 +1,6 @@
 {
   "key": "inventory",
-  "title": "11 维库存余额",
+  "title": "库存与成本台账",
   "routes": [
     "/inventory"
   ],
@@ -11,6 +11,9 @@
     "gap": 16
   },
   "routeParameters": [],
+  "toolbarActions": [
+    "audit-ledger-health"
+  ],
   "components": [
     {
       "key": "inventory-table",
@@ -47,6 +50,11 @@
         ]
       },
       "presentation": {
+        "frame": {
+          "title": "11 维多态库存余额",
+          "showTitle": true,
+          "borderWidth": 1
+        },
         "fields": [
           {
             "field": "negativeDebtQty",
@@ -172,10 +180,160 @@
           }
         ]
       }
+    },
+    {
+      "key": "ledgers-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-inventoryLedger"
+      ],
+      "layout": {
+        "order": 2,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/inventoryLedger",
+        "columns": [
+          "ledgerNo",
+          "warehouseId",
+          "skuId",
+          "bucket",
+          "deltaQty",
+          "balanceAfter",
+          "refType",
+          "refCode",
+          "bizDate"
+        ],
+        "filters": [
+          "bucket",
+          "refType",
+          "bizDate",
+          "refCode"
+        ],
+        "readonly": true
+      },
+      "presentation": {
+        "frame": {
+          "title": "不可变库存流水",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "ledgerNo",
+            "copyable": true
+          },
+          {
+            "field": "bucket",
+            "display": "tag",
+            "valueMap": {
+              "on_hand_good": {
+                "label": "正品在库",
+                "tone": "success"
+              },
+              "reserved": {
+                "label": "销售占用",
+                "tone": "warning"
+              },
+              "purchase_in_transit": {
+                "label": "采购在途",
+                "tone": "primary"
+              },
+              "defective": {
+                "label": "残次隔离",
+                "tone": "danger"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "costs-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-skuCostLedger"
+      ],
+      "layout": {
+        "order": 3,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/skuCostLedger",
+        "columns": [
+          "entryNo",
+          "warehouseId",
+          "skuId",
+          "costStatus",
+          "unitCostCents",
+          "movingAvgCostCents",
+          "adjustmentDeltaCents",
+          "refCode",
+          "bizDate"
+        ],
+        "filters": [
+          "costStatus",
+          "bizDate",
+          "refCode"
+        ],
+        "readonly": true
+      },
+      "presentation": {
+        "frame": {
+          "title": "SKU 成本与补价差异台账",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "unitCostCents",
+            "label": "批次单价",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "movingAvgCostCents",
+            "label": "移动加权价",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "adjustmentDeltaCents",
+            "label": "差异调整额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "entryNo",
+            "copyable": true
+          },
+          {
+            "field": "costStatus",
+            "display": "tag",
+            "valueMap": {
+              "pending": {
+                "label": "待核进价",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已核价",
+                "tone": "success"
+              }
+            }
+          }
+        ]
+      }
     }
   ],
-  "description": "11 维库存余额",
-  "toolbarActions": [
-    "audit-ledger-health"
-  ]
+  "description": "同页聚合 11 维库存余额、不可变库存流水与 SKU 成本台账，支持多条件筛选与一键账实健康巡检"
 }

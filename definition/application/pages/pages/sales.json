@@ -1,6 +1,6 @@
 {
   "key": "sales",
-  "title": "销售订单看板",
+  "title": "销售开单台",
   "routes": [
     "/sales"
   ],
@@ -12,6 +12,23 @@
   },
   "routeParameters": [],
   "components": [
+    {
+      "key": "so-store-selector",
+      "type": "entity-selector",
+      "dataSources": [
+        "O-store"
+      ],
+      "layout": {
+        "order": 0,
+        "span": 24
+      },
+      "properties": {
+        "multiple": false,
+        "maxSelected": 1,
+        "valueField": "id",
+        "labelField": "name"
+      }
+    },
     {
       "key": "so-table",
       "type": "entity-table",
@@ -47,8 +64,10 @@
           "salesOrder.complete",
           "salesOrder.cancel"
         ],
+        "detailPage": "so-detail",
         "createPage": "so-create",
-        "detailPage": "so-detail"
+        "selectionFrom": "so-store-selector",
+        "relationField": "storeId"
       },
       "presentation": {
         "fields": [
@@ -193,6 +212,8 @@
         "span": 24
       },
       "properties": {
+        "selectionFrom": "so-store-selector",
+        "relationField": "storeId",
         "groupField": "status",
         "groups": [
           "draft",
@@ -240,5 +261,5 @@
       }
     }
   ],
-  "description": "销售订单表格与状态看板"
+  "description": "按门店筛选销售订单表格与状态看板"
 }

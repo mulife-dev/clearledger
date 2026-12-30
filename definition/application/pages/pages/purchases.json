@@ -1,6 +1,6 @@
 {
   "key": "purchases",
-  "title": "采购订单看板",
+  "title": "采购订货台",
   "routes": [
     "/purchases"
   ],
@@ -12,6 +12,23 @@
   },
   "routeParameters": [],
   "components": [
+    {
+      "key": "po-store-selector",
+      "type": "entity-selector",
+      "dataSources": [
+        "O-store"
+      ],
+      "layout": {
+        "order": 0,
+        "span": 24
+      },
+      "properties": {
+        "multiple": false,
+        "maxSelected": 1,
+        "valueField": "id",
+        "labelField": "name"
+      }
+    },
     {
       "key": "po-table",
       "type": "entity-table",
@@ -43,8 +60,10 @@
           "purchaseOrder.close",
           "purchaseOrder.cancel"
         ],
+        "detailPage": "po-detail",
         "createPage": "po-create",
-        "detailPage": "po-detail"
+        "selectionFrom": "po-store-selector",
+        "relationField": "storeId"
       },
       "presentation": {
         "fields": [
@@ -199,6 +218,8 @@
         "span": 24
       },
       "properties": {
+        "selectionFrom": "po-store-selector",
+        "relationField": "storeId",
         "groupField": "status",
         "groups": [
           "draft",
@@ -236,5 +257,5 @@
       }
     }
   ],
-  "description": "采购订单表格与状态看板"
+  "description": "按门店筛选采购订单表格与状态看板"
 }

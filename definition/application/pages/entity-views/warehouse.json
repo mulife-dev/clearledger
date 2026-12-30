@@ -58,7 +58,6 @@
         "fields": [
           "name",
           "address",
-          "ledgerSeq",
           "status"
         ]
       }
@@ -135,14 +134,14 @@
       "description": "由库存过账脚本原子递增，盘点并发防覆盖围栏",
       "type": "integer",
       "required": false,
-      "readonly": false,
+      "readonly": true,
       "searchable": false,
       "sortable": true,
       "order": 5,
       "span": 12,
       "hiddenInList": false,
-      "hiddenInCreate": false,
-      "hiddenInUpdate": false,
+      "hiddenInCreate": true,
+      "hiddenInUpdate": true,
       "widget": "number"
     },
     {

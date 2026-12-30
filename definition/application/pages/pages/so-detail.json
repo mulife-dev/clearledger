@@ -245,14 +245,6 @@
       "properties": {
         "entity": "/clearLedger/salesLine",
         "relationField": "salesOrderId",
-        "createPage": "so-line-create",
-        "createPrefill": [
-          {
-            "field": "salesOrderId",
-            "from": "routeRecord",
-            "path": "id"
-          }
-        ],
         "inlineEdit": {
           "enabled": true,
           "fields": [

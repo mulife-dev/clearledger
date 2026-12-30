@@ -172,14 +172,6 @@
       "properties": {
         "entity": "/clearLedger/receiptAllocation",
         "relationField": "receiptBatchId",
-        "createPage": "receipt-alloc-create",
-        "createPrefill": [
-          {
-            "field": "receiptBatchId",
-            "from": "routeRecord",
-            "path": "id"
-          }
-        ],
         "inlineEdit": {
           "enabled": true,
           "fields": [

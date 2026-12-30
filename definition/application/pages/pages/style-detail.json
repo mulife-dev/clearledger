@@ -178,15 +178,25 @@
         "actions": [
           "skuItem.change-barcode"
         ],
-        "createPage": "sku-form",
-        "editorPage": "sku-form",
-        "createPrefill": [
-          {
-            "field": "spuId",
-            "from": "routeRecord",
-            "path": "id"
-          }
-        ]
+        "inlineEdit": {
+          "enabled": true,
+          "fields": [
+            "colorName",
+            "colorFamily",
+            "sizeSystem",
+            "sizeRaw",
+            "sizeNorm",
+            "unit",
+            "barcode",
+            "supplierSupplyStatus"
+          ],
+          "parentStateField": "status",
+          "editableParentStates": [
+            "active"
+          ],
+          "allowCreate": true,
+          "allowUpdate": true
+        }
       },
       "presentation": {
         "fields": [
@@ -339,15 +349,6 @@
         "actions": [
           "styleAlias.confirm",
           "styleAlias.disable"
-        ],
-        "createPage": "alias-form",
-        "editorPage": "alias-form",
-        "createPrefill": [
-          {
-            "field": "spuId",
-            "from": "routeRecord",
-            "path": "id"
-          }
         ],
         "inlineEdit": {
           "enabled": true,

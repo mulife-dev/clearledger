@@ -213,14 +213,6 @@
         "actions": [
           "purchaseLine.patch-unit-price"
         ],
-        "createPage": "po-line-create",
-        "createPrefill": [
-          {
-            "field": "purchaseOrderId",
-            "from": "routeRecord",
-            "path": "id"
-          }
-        ],
         "inlineEdit": {
           "enabled": true,
           "fields": [
