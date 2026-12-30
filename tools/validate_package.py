@@ -533,10 +533,35 @@ def validate() -> list[str]:
         ev_entries[ee["entity"]] = json.loads(ep.read_text(encoding="utf-8"))
 
     page_keys = {p["key"] for p in pages_list}
-    for grp in pages_index["navigation"]:
-        for ch in grp["children"]:
-            if ch not in page_keys:
-                fail(errors, f"Navigation references missing page {ch}")
+    if pages_index.get("navigationMode") not in ("top", "tree"):
+        fail(errors, f"Invalid navigationMode: {pages_index.get('navigationMode')!r}")
+    nav_seen: set[str] = set()
+
+    def walk_nav(items: list[Any], depth: int = 0) -> None:
+        if depth > 8:
+            fail(errors, "Navigation nesting depth > 8")
+            return
+        for item in items:
+            if isinstance(item, str):
+                if item not in page_keys:
+                    fail(errors, f"Navigation references missing page {item}")
+                elif item in nav_seen:
+                    fail(errors, f"Duplicate navigation entry {item}")
+                else:
+                    nav_seen.add(item)
+            elif isinstance(item, dict) and isinstance(item.get("group"), str) and item["group"].strip():
+                children = item.get("children")
+                if not isinstance(children, list) or not children:
+                    fail(errors, f"Navigation group {item.get('group')!r} has empty children")
+                else:
+                    walk_nav(children, depth + 1)
+            else:
+                fail(errors, f"Invalid navigation item: {item!r}")
+
+    walk_nav(pages_index.get("navigation") or [])
+    expected_nav_pages = {p["key"] for p in pages_list if p.get("navigation")}
+    if nav_seen != expected_nav_pages:
+        fail(errors, f"Navigation entries mismatch page.navigation=true: nav={sorted(nav_seen)}, pages={sorted(expected_nav_pages)}")
 
     ds_map = {ds["key"]: ds for ds in ds_list}
     for ds in ds_list:

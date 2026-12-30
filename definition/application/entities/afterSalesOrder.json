@@ -596,7 +596,7 @@
               ],
               "titleTemplate": "待验货售后单：{asNo}",
               "contentTemplate": "售后单 {asNo}（类型 {afterSalesType}）等待验货处置。",
-              "route": "/after-sales",
+              "route": "/warehouse",
               "sourceAction": "",
               "assigneeRole": "warehouse-keeper"
             }
@@ -622,7 +622,7 @@
               ],
               "titleTemplate": "待验货售后单：{asNo}",
               "contentTemplate": "售后单 {asNo}（类型 {afterSalesType}）等待验货处置。",
-              "route": "/after-sales",
+              "route": "/warehouse",
               "sourceAction": "",
               "assigneeRole": "warehouse-keeper"
             }

@@ -1,39 +1,22 @@
 {
   "key": "sales",
-  "title": "销售开单台",
+  "title": "销售工作台",
   "routes": [
     "/sales"
   ],
   "navigation": true,
   "layout": {
-    "type": "table-and-kanban",
+    "type": "responsive-grid",
     "columns": 24,
     "gap": 16
   },
   "routeParameters": [],
   "components": [
     {
-      "key": "so-store-selector",
-      "type": "entity-selector",
-      "dataSources": [
-        "O-store"
-      ],
-      "layout": {
-        "order": 0,
-        "span": 24
-      },
-      "properties": {
-        "multiple": false,
-        "maxSelected": 1,
-        "valueField": "id",
-        "labelField": "name"
-      }
-    },
-    {
-      "key": "so-table",
+      "key": "sales-table",
       "type": "entity-table",
       "dataSources": [
-        "R-salesOrder-board"
+        "R-salesOrder"
       ],
       "layout": {
         "order": 1,
@@ -46,6 +29,7 @@
           "storeId",
           "warehouseId",
           "customerId",
+          "orderSource",
           "bizDate",
           "grossAmountCents",
           "headerDiscountCents",
@@ -53,23 +37,27 @@
           "status"
         ],
         "filters": [
-          "status"
+          "status",
+          "orderSource",
+          "bizDate",
+          "soNo"
         ],
         "actions": [
           "salesOrder.preview-quote",
           "salesOrder.park",
           "salesOrder.confirm",
-          "salesOrder.mark-partial-shipped",
-          "salesOrder.mark-shipped",
           "salesOrder.complete",
           "salesOrder.cancel"
         ],
         "detailPage": "so-detail",
-        "createPage": "so-create",
-        "selectionFrom": "so-store-selector",
-        "relationField": "storeId"
+        "createPage": "so-create"
       },
       "presentation": {
+        "frame": {
+          "title": "销售订单",
+          "showTitle": true,
+          "borderWidth": 1
+        },
         "fields": [
           {
             "field": "grossAmountCents",
@@ -98,6 +86,28 @@
           {
             "field": "soNo",
             "copyable": true
+          },
+          {
+            "field": "orderSource",
+            "display": "tag",
+            "valueMap": {
+              "pos": {
+                "label": "门店收银",
+                "tone": "primary"
+              },
+              "wholesale": {
+                "label": "批发开单",
+                "tone": "warning"
+              },
+              "online": {
+                "label": "线上订单",
+                "tone": "success"
+              },
+              "manual": {
+                "label": "人工补单",
+                "tone": "default"
+              }
+            }
           },
           {
             "field": "status",
@@ -201,65 +211,526 @@
       }
     },
     {
-      "key": "so-board",
-      "type": "grouped-board",
+      "key": "sales-as-table",
+      "type": "entity-table",
       "dataSources": [
-        "R-salesOrder-board",
-        "G-sales-board"
+        "R-afterSalesOrder"
       ],
       "layout": {
         "order": 2,
         "span": 24
       },
       "properties": {
-        "selectionFrom": "so-store-selector",
-        "relationField": "storeId",
-        "groupField": "status",
-        "groups": [
-          "draft",
-          "parked",
-          "confirmed",
-          "partial_shipped",
-          "shipped",
-          "completed",
-          "cancelled"
+        "entity": "/clearLedger/afterSalesOrder",
+        "columns": [
+          "asNo",
+          "originSalesOrderId",
+          "afterSalesType",
+          "bizDate",
+          "goodsStatus",
+          "financeStatus",
+          "internalOffsetCents",
+          "refundDueCents",
+          "refundPaidCents"
         ],
-        "independentCursorPerGroup": true,
-        "dragToUpdate": false,
+        "filters": [
+          "afterSalesType",
+          "goodsStatus",
+          "financeStatus",
+          "bizDate"
+        ],
         "actions": [
-          "salesOrder.preview-quote",
-          "salesOrder.park",
-          "salesOrder.confirm",
-          "salesOrder.mark-partial-shipped",
-          "salesOrder.mark-shipped",
-          "salesOrder.complete",
-          "salesOrder.cancel"
-        ]
+          "afterSalesOrder.await-return",
+          "afterSalesOrder.close"
+        ],
+        "detailPage": "as-detail",
+        "createPage": "as-create"
       },
       "presentation": {
-        "board": {
-          "columns": 4,
-          "minWidth": 220,
-          "itemView": "cards",
-          "cardTitleField": "soNo",
-          "cardFields": [
-            "customerId",
-            "bizDate",
-            "grossAmountCents"
-          ],
-          "groupLabels": {
-            "draft": "草稿",
-            "parked": "挂单",
-            "confirmed": "已占货",
-            "partial_shipped": "部分发货",
-            "shipped": "已发货",
-            "completed": "已完结",
-            "cancelled": "已取消"
+        "frame": {
+          "title": "售后退换单",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "internalOffsetCents",
+            "label": "换货抵扣",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
           },
-          "hideEmptyGroups": false
-        }
+          {
+            "field": "refundDueCents",
+            "label": "应退净额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "refundPaidCents",
+            "label": "实退金额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "asNo",
+            "copyable": true
+          },
+          {
+            "field": "afterSalesType",
+            "display": "tag",
+            "valueMap": {
+              "cancel_unshipped": {
+                "label": "未发取消",
+                "tone": "default"
+              },
+              "return_goods": {
+                "label": "退货退款",
+                "tone": "warning"
+              },
+              "exchange": {
+                "label": "换货",
+                "tone": "primary"
+              },
+              "refund_only_allowance": {
+                "label": "仅退款补贴",
+                "tone": "danger"
+              }
+            }
+          },
+          {
+            "field": "goodsStatus",
+            "display": "tag",
+            "valueMap": {
+              "requested": {
+                "label": "已申请",
+                "tone": "default"
+              },
+              "awaiting_return": {
+                "label": "待寄回",
+                "tone": "warning"
+              },
+              "inspected": {
+                "label": "已验货",
+                "tone": "primary"
+              },
+              "not_required": {
+                "label": "无需退货",
+                "tone": "default"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "financeStatus",
+            "display": "tag",
+            "valueMap": {
+              "unsettled": {
+                "label": "未结算",
+                "tone": "warning"
+              },
+              "partial_settled": {
+                "label": "部分结算",
+                "tone": "primary"
+              },
+              "settled": {
+                "label": "已结清",
+                "tone": "success"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "sales-parties-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-party"
+      ],
+      "layout": {
+        "order": 3,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/party",
+        "columns": [
+          "partyCode",
+          "partyType",
+          "name",
+          "phone",
+          "priceTier",
+          "settlementMode",
+          "arBalanceCents",
+          "apBalanceCents",
+          "status"
+        ],
+        "filters": [
+          "partyType",
+          "priceTier",
+          "status",
+          "name"
+        ],
+        "actions": [
+          "party.disable",
+          "party.enable"
+        ],
+        "detailPage": "party-detail",
+        "createPage": "party-form",
+        "editorPage": "party-form"
+      },
+      "presentation": {
+        "frame": {
+          "title": "客户与往来档案",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "arBalanceCents",
+            "label": "应收余额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "apBalanceCents",
+            "label": "应付余额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "partyCode",
+            "copyable": true
+          },
+          {
+            "field": "partyType",
+            "display": "tag",
+            "valueMap": {
+              "customer": {
+                "label": "客户",
+                "tone": "primary"
+              },
+              "supplier": {
+                "label": "供应商",
+                "tone": "warning"
+              },
+              "both": {
+                "label": "客供双身份",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "priceTier",
+            "display": "tag",
+            "valueMap": {
+              "retail": {
+                "label": "零售价",
+                "tone": "primary"
+              },
+              "wholesale": {
+                "label": "批发价",
+                "tone": "warning"
+              },
+              "vip": {
+                "label": "VIP 价",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "settlementMode",
+            "display": "tag",
+            "valueMap": {
+              "cash": {
+                "label": "现结",
+                "tone": "success"
+              },
+              "monthly": {
+                "label": "月结",
+                "tone": "warning"
+              },
+              "prepaid": {
+                "label": "预付",
+                "tone": "primary"
+              }
+            }
+          },
+          {
+            "field": "status",
+            "display": "tag",
+            "valueMap": {
+              "active": {
+                "label": "启用",
+                "tone": "success"
+              },
+              "disabled": {
+                "label": "停用",
+                "tone": "danger"
+              },
+              "archived": {
+                "label": "已归档",
+                "tone": "default"
+              },
+              "open": {
+                "label": "开放",
+                "tone": "primary"
+              },
+              "locked": {
+                "label": "已锁账",
+                "tone": "danger"
+              },
+              "temp": {
+                "label": "临时待核",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已确认",
+                "tone": "success"
+              },
+              "draft": {
+                "label": "草稿",
+                "tone": "default"
+              },
+              "parked": {
+                "label": "挂单",
+                "tone": "warning"
+              },
+              "partial": {
+                "label": "部分分款",
+                "tone": "warning"
+              },
+              "partial_shipped": {
+                "label": "部分发货",
+                "tone": "warning"
+              },
+              "shipped": {
+                "label": "已发货",
+                "tone": "primary"
+              },
+              "completed": {
+                "label": "已完结",
+                "tone": "success"
+              },
+              "committed": {
+                "label": "已过账",
+                "tone": "success"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              },
+              "cancelled": {
+                "label": "已取消",
+                "tone": "default"
+              },
+              "picking": {
+                "label": "待打包",
+                "tone": "default"
+              },
+              "packed": {
+                "label": "已打包",
+                "tone": "warning"
+              },
+              "dispatched": {
+                "label": "已出库",
+                "tone": "primary"
+              },
+              "signed": {
+                "label": "已签收",
+                "tone": "success"
+              },
+              "reversed": {
+                "label": "已红冲",
+                "tone": "danger"
+              },
+              "normal": {
+                "label": "正常",
+                "tone": "success"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "sales-prices-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-priceBook"
+      ],
+      "layout": {
+        "order": 4,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/priceBook",
+        "columns": [
+          "priceKey",
+          "storeId",
+          "skuId",
+          "priceTier",
+          "amountCents",
+          "minPackQty",
+          "status"
+        ],
+        "filters": [
+          "priceTier",
+          "status"
+        ],
+        "createPage": "price-form",
+        "editorPage": "price-form"
+      },
+      "presentation": {
+        "frame": {
+          "title": "批零价目表",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "amountCents",
+            "label": "价格",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "priceTier",
+            "display": "tag",
+            "valueMap": {
+              "retail": {
+                "label": "零售价",
+                "tone": "primary"
+              },
+              "wholesale": {
+                "label": "批发价",
+                "tone": "warning"
+              },
+              "vip": {
+                "label": "VIP 价",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "status",
+            "display": "tag",
+            "valueMap": {
+              "active": {
+                "label": "启用",
+                "tone": "success"
+              },
+              "disabled": {
+                "label": "停用",
+                "tone": "danger"
+              },
+              "archived": {
+                "label": "已归档",
+                "tone": "default"
+              },
+              "open": {
+                "label": "开放",
+                "tone": "primary"
+              },
+              "locked": {
+                "label": "已锁账",
+                "tone": "danger"
+              },
+              "temp": {
+                "label": "临时待核",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已确认",
+                "tone": "success"
+              },
+              "draft": {
+                "label": "草稿",
+                "tone": "default"
+              },
+              "parked": {
+                "label": "挂单",
+                "tone": "warning"
+              },
+              "partial": {
+                "label": "部分分款",
+                "tone": "warning"
+              },
+              "partial_shipped": {
+                "label": "部分发货",
+                "tone": "warning"
+              },
+              "shipped": {
+                "label": "已发货",
+                "tone": "primary"
+              },
+              "completed": {
+                "label": "已完结",
+                "tone": "success"
+              },
+              "committed": {
+                "label": "已过账",
+                "tone": "success"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              },
+              "cancelled": {
+                "label": "已取消",
+                "tone": "default"
+              },
+              "picking": {
+                "label": "待打包",
+                "tone": "default"
+              },
+              "packed": {
+                "label": "已打包",
+                "tone": "warning"
+              },
+              "dispatched": {
+                "label": "已出库",
+                "tone": "primary"
+              },
+              "signed": {
+                "label": "已签收",
+                "tone": "success"
+              },
+              "reversed": {
+                "label": "已红冲",
+                "tone": "danger"
+              },
+              "normal": {
+                "label": "正常",
+                "tone": "success"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
       }
     }
   ],
-  "description": "按门店筛选销售订单表格与状态看板"
+  "description": "面向销售岗位：整合销售订单、售后退换、客户与往来档案及批零价目表"
 }

@@ -1,6 +1,6 @@
 {
   "key": "overview",
-  "title": "经营工作台",
+  "title": "经营总览",
   "routes": [
     "/overview"
   ],
@@ -83,12 +83,12 @@
           "inTransitSum"
         ],
         "links": {
-          "skuBalanceCount": "inventory",
-          "onHandSum": "inventory",
-          "availableSum": "inventory",
-          "negativeDebtSum": "inventory",
-          "defectiveSum": "inventory",
-          "inTransitSum": "purchases"
+          "skuBalanceCount": "warehouse",
+          "onHandSum": "warehouse",
+          "availableSum": "warehouse",
+          "negativeDebtSum": "warehouse",
+          "defectiveSum": "warehouse",
+          "inTransitSum": "buyer"
         },
         "linkBindings": {
           "skuBalanceCount": {
@@ -125,7 +125,7 @@
             "preserveWindow": false
           },
           "inTransitSum": {
-            "source": "R-purchaseOrder-board",
+            "source": "R-purchaseOrder",
             "parameters": [
               {
                 "name": "status",
@@ -195,17 +195,17 @@
         },
         "linkBindings": {
           "salesCount": {
-            "source": "R-salesOrder-board",
+            "source": "R-salesOrder",
             "parameters": [],
             "preserveWindow": false
           },
           "salesGrossSum": {
-            "source": "R-salesOrder-board",
+            "source": "R-salesOrder",
             "parameters": [],
             "preserveWindow": false
           },
           "salesSettledSum": {
-            "source": "R-salesOrder-board",
+            "source": "R-salesOrder",
             "parameters": [],
             "preserveWindow": false
           }
@@ -255,17 +255,17 @@
           "poTotalSum"
         ],
         "links": {
-          "poCount": "purchases",
-          "poTotalSum": "purchases"
+          "poCount": "buyer",
+          "poTotalSum": "buyer"
         },
         "linkBindings": {
           "poCount": {
-            "source": "R-purchaseOrder-board",
+            "source": "R-purchaseOrder",
             "parameters": [],
             "preserveWindow": false
           },
           "poTotalSum": {
-            "source": "R-purchaseOrder-board",
+            "source": "R-purchaseOrder",
             "parameters": [],
             "preserveWindow": false
           }

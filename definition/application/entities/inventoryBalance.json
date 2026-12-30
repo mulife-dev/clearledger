@@ -597,7 +597,7 @@
               ],
               "titleTemplate": "负库存挂账：{balanceKey}",
               "contentTemplate": "库存 {balanceKey} 当前存在负库存挂账，请及时补录采购验收或期初。",
-              "route": "/inventory",
+              "route": "/warehouse",
               "sourceAction": "",
               "assigneeRole": "warehouse-keeper"
             }
@@ -620,7 +620,7 @@
               ],
               "titleTemplate": "负库存挂账：{balanceKey}",
               "contentTemplate": "库存 {balanceKey} 当前存在负库存挂账，请及时补录采购验收或期初。",
-              "route": "/inventory",
+              "route": "/warehouse",
               "sourceAction": "",
               "assigneeRole": "warehouse-keeper"
             }

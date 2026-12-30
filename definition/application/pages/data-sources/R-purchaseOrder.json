@@ -1,5 +1,5 @@
 {
-  "key": "R-purchaseOrder-board",
+  "key": "R-purchaseOrder",
   "entity": "/clearLedger/purchaseOrder",
   "mode": "list",
   "fields": [
@@ -34,8 +34,28 @@
       "parameter": "status",
       "operator": "eq",
       "kind": "string",
-      "required": false,
-      "maxValues": 10
+      "required": false
+    },
+    {
+      "field": "orderType",
+      "parameter": "orderType",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "bizDate",
+      "parameter": "bizDate",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "poNo",
+      "parameter": "poNo",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
     }
   ]
 }

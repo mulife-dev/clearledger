@@ -5,47 +5,20 @@
   "modelRevision": 1,
   "defaultPage": "overview",
   "timezone": "Asia/Shanghai",
-  "navigationMode": "tree",
+  "navigationMode": "top",
   "navigation": [
     {
-      "group": "经营驾驶舱",
+      "group": "店主经营",
       "children": [
         "overview",
-        "screen"
+        "screen",
+        "settings"
       ]
     },
-    {
-      "group": "销售与履约",
-      "children": [
-        "sales",
-        "shipments",
-        "after-sales"
-      ]
-    },
-    {
-      "group": "采购与库存",
-      "children": [
-        "purchases",
-        "receipts",
-        "inventory",
-        "opening"
-      ]
-    },
-    {
-      "group": "资金与往来",
-      "children": [
-        "payments",
-        "parties"
-      ]
-    },
-    {
-      "group": "商品与配置",
-      "children": [
-        "styles",
-        "prices",
-        "org-setup"
-      ]
-    }
+    "sales",
+    "buyer",
+    "warehouse",
+    "finance"
   ],
   "pages": [
     {
@@ -69,88 +42,12 @@
       "path": "pages/so-create.json"
     },
     {
-      "key": "shipments",
-      "path": "pages/shipments.json"
-    },
-    {
-      "key": "shipment-detail",
-      "path": "pages/shipment-detail.json"
-    },
-    {
-      "key": "shipment-create",
-      "path": "pages/shipment-create.json"
-    },
-    {
-      "key": "after-sales",
-      "path": "pages/after-sales.json"
-    },
-    {
       "key": "as-detail",
       "path": "pages/as-detail.json"
     },
     {
       "key": "as-create",
       "path": "pages/as-create.json"
-    },
-    {
-      "key": "purchases",
-      "path": "pages/purchases.json"
-    },
-    {
-      "key": "po-detail",
-      "path": "pages/po-detail.json"
-    },
-    {
-      "key": "po-create",
-      "path": "pages/po-create.json"
-    },
-    {
-      "key": "receipts",
-      "path": "pages/receipts.json"
-    },
-    {
-      "key": "receipt-detail",
-      "path": "pages/receipt-detail.json"
-    },
-    {
-      "key": "receipt-create",
-      "path": "pages/receipt-create.json"
-    },
-    {
-      "key": "inventory",
-      "path": "pages/inventory.json"
-    },
-    {
-      "key": "opening",
-      "path": "pages/opening.json"
-    },
-    {
-      "key": "opening-detail",
-      "path": "pages/opening-detail.json"
-    },
-    {
-      "key": "opening-create",
-      "path": "pages/opening-create.json"
-    },
-    {
-      "key": "payments",
-      "path": "pages/payments.json"
-    },
-    {
-      "key": "pay-detail",
-      "path": "pages/pay-detail.json"
-    },
-    {
-      "key": "pay-create",
-      "path": "pages/pay-create.json"
-    },
-    {
-      "key": "period-create",
-      "path": "pages/period-create.json"
-    },
-    {
-      "key": "parties",
-      "path": "pages/parties.json"
     },
     {
       "key": "party-detail",
@@ -161,8 +58,20 @@
       "path": "pages/party-form.json"
     },
     {
-      "key": "styles",
-      "path": "pages/styles.json"
+      "key": "price-form",
+      "path": "pages/price-form.json"
+    },
+    {
+      "key": "buyer",
+      "path": "pages/buyer.json"
+    },
+    {
+      "key": "po-detail",
+      "path": "pages/po-detail.json"
+    },
+    {
+      "key": "po-create",
+      "path": "pages/po-create.json"
     },
     {
       "key": "style-detail",
@@ -177,16 +86,52 @@
       "path": "pages/media-form.json"
     },
     {
-      "key": "prices",
-      "path": "pages/prices.json"
+      "key": "warehouse",
+      "path": "pages/warehouse.json"
     },
     {
-      "key": "price-form",
-      "path": "pages/price-form.json"
+      "key": "shipment-detail",
+      "path": "pages/shipment-detail.json"
     },
     {
-      "key": "org-setup",
-      "path": "pages/org-setup.json"
+      "key": "shipment-create",
+      "path": "pages/shipment-create.json"
+    },
+    {
+      "key": "receipt-detail",
+      "path": "pages/receipt-detail.json"
+    },
+    {
+      "key": "receipt-create",
+      "path": "pages/receipt-create.json"
+    },
+    {
+      "key": "opening-detail",
+      "path": "pages/opening-detail.json"
+    },
+    {
+      "key": "opening-create",
+      "path": "pages/opening-create.json"
+    },
+    {
+      "key": "finance",
+      "path": "pages/finance.json"
+    },
+    {
+      "key": "pay-detail",
+      "path": "pages/pay-detail.json"
+    },
+    {
+      "key": "pay-create",
+      "path": "pages/pay-create.json"
+    },
+    {
+      "key": "period-create",
+      "path": "pages/period-create.json"
+    },
+    {
+      "key": "settings",
+      "path": "pages/settings.json"
     },
     {
       "key": "binding-form",
@@ -231,20 +176,12 @@
       "path": "data-sources/G-as-status.json"
     },
     {
-      "key": "R-purchaseOrder-board",
-      "path": "data-sources/R-purchaseOrder-board.json"
+      "key": "R-purchaseOrder",
+      "path": "data-sources/R-purchaseOrder.json"
     },
     {
-      "key": "G-po-board",
-      "path": "data-sources/G-po-board.json"
-    },
-    {
-      "key": "R-salesOrder-board",
-      "path": "data-sources/R-salesOrder-board.json"
-    },
-    {
-      "key": "G-sales-board",
-      "path": "data-sources/G-sales-board.json"
+      "key": "R-salesOrder",
+      "path": "data-sources/R-salesOrder.json"
     },
     {
       "key": "R-store",

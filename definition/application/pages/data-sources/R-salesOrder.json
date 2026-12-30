@@ -1,5 +1,5 @@
 {
-  "key": "R-salesOrder-board",
+  "key": "R-salesOrder",
   "entity": "/clearLedger/salesOrder",
   "mode": "list",
   "fields": [
@@ -8,6 +8,7 @@
     "storeId",
     "warehouseId",
     "customerId",
+    "orderSource",
     "bizDate",
     "grossAmountCents",
     "headerDiscountCents",
@@ -34,8 +35,28 @@
       "parameter": "status",
       "operator": "eq",
       "kind": "string",
-      "required": false,
-      "maxValues": 10
+      "required": false
+    },
+    {
+      "field": "orderSource",
+      "parameter": "orderSource",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "bizDate",
+      "parameter": "bizDate",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "soNo",
+      "parameter": "soNo",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
     }
   ]
 }

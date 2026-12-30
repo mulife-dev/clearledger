@@ -1,8 +1,8 @@
 {
-  "key": "styles",
-  "title": "商品款式与色码",
+  "key": "buyer",
+  "title": "买手采购台",
   "routes": [
-    "/styles"
+    "/buyer"
   ],
   "navigation": true,
   "layout": {
@@ -13,13 +13,281 @@
   "routeParameters": [],
   "components": [
     {
+      "key": "po-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-purchaseOrder"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/purchaseOrder",
+        "columns": [
+          "poNo",
+          "storeId",
+          "warehouseId",
+          "supplierId",
+          "orderType",
+          "bizDate",
+          "totalAmountCents",
+          "settledCents",
+          "status"
+        ],
+        "filters": [
+          "status",
+          "orderType",
+          "bizDate",
+          "poNo"
+        ],
+        "actions": [
+          "purchaseOrder.confirm",
+          "purchaseOrder.close",
+          "purchaseOrder.cancel"
+        ],
+        "detailPage": "po-detail",
+        "createPage": "po-create"
+      },
+      "presentation": {
+        "frame": {
+          "title": "采购订单",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "totalAmountCents",
+            "label": "确认总额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "settledCents",
+            "label": "已核销",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "poNo",
+            "copyable": true
+          },
+          {
+            "field": "orderType",
+            "display": "tag",
+            "valueMap": {
+              "normal": {
+                "label": "常规订货",
+                "tone": "primary"
+              },
+              "presale_agg": {
+                "label": "预售汇总",
+                "tone": "warning"
+              },
+              "spot": {
+                "label": "现货快补",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "status",
+            "display": "tag",
+            "valueMap": {
+              "active": {
+                "label": "启用",
+                "tone": "success"
+              },
+              "disabled": {
+                "label": "停用",
+                "tone": "danger"
+              },
+              "archived": {
+                "label": "已归档",
+                "tone": "default"
+              },
+              "open": {
+                "label": "开放",
+                "tone": "primary"
+              },
+              "locked": {
+                "label": "已锁账",
+                "tone": "danger"
+              },
+              "temp": {
+                "label": "临时待核",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已确认",
+                "tone": "success"
+              },
+              "draft": {
+                "label": "草稿",
+                "tone": "default"
+              },
+              "parked": {
+                "label": "挂单",
+                "tone": "warning"
+              },
+              "partial": {
+                "label": "部分分款",
+                "tone": "warning"
+              },
+              "partial_shipped": {
+                "label": "部分发货",
+                "tone": "warning"
+              },
+              "shipped": {
+                "label": "已发货",
+                "tone": "primary"
+              },
+              "completed": {
+                "label": "已完结",
+                "tone": "success"
+              },
+              "committed": {
+                "label": "已过账",
+                "tone": "success"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              },
+              "cancelled": {
+                "label": "已取消",
+                "tone": "default"
+              },
+              "picking": {
+                "label": "待打包",
+                "tone": "default"
+              },
+              "packed": {
+                "label": "已打包",
+                "tone": "warning"
+              },
+              "dispatched": {
+                "label": "已出库",
+                "tone": "primary"
+              },
+              "signed": {
+                "label": "已签收",
+                "tone": "success"
+              },
+              "reversed": {
+                "label": "已红冲",
+                "tone": "danger"
+              },
+              "normal": {
+                "label": "正常",
+                "tone": "success"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "pending-price-lines-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-purchaseLine"
+      ],
+      "layout": {
+        "order": 2,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/purchaseLine",
+        "columns": [
+          "lineKey",
+          "purchaseOrderId",
+          "lineMode",
+          "skuId",
+          "orderedQty",
+          "receivedQty",
+          "unitPriceCents",
+          "lineAmountCents",
+          "costStatus"
+        ],
+        "filters": [
+          "lineMode",
+          "costStatus"
+        ],
+        "actions": [
+          "purchaseLine.patch-unit-price"
+        ]
+      },
+      "presentation": {
+        "frame": {
+          "title": "待补进价明细池",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "unitPriceCents",
+            "label": "进价",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "lineAmountCents",
+            "label": "行金额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "lineMode",
+            "display": "tag",
+            "valueMap": {
+              "exact_sku": {
+                "label": "精确 SKU",
+                "tone": "primary"
+              },
+              "mixed_price_pool": {
+                "label": "混款价格池",
+                "tone": "warning"
+              }
+            }
+          },
+          {
+            "field": "costStatus",
+            "display": "tag",
+            "valueMap": {
+              "pending": {
+                "label": "待核进价",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已核价",
+                "tone": "success"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
       "key": "styles-table",
       "type": "entity-table",
       "dataSources": [
         "R-spuStyle"
       ],
       "layout": {
-        "order": 1,
+        "order": 3,
         "span": 24
       },
       "properties": {
@@ -164,7 +432,7 @@
         "R-skuItem"
       ],
       "layout": {
-        "order": 2,
+        "order": 4,
         "span": 24
       },
       "properties": {
@@ -325,5 +593,5 @@
       }
     }
   ],
-  "description": "商品款档案管理与全局色码 SKU / 条码快查"
+  "description": "面向买手岗位：整合采购订单、待补进价池、商品款档案与色码条码快查"
 }

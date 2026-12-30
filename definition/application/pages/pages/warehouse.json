@@ -1,0 +1,851 @@
+{
+  "key": "warehouse",
+  "title": "仓储履约台",
+  "routes": [
+    "/warehouse"
+  ],
+  "navigation": true,
+  "layout": {
+    "type": "responsive-grid",
+    "columns": 24,
+    "gap": 16
+  },
+  "routeParameters": [],
+  "toolbarActions": [
+    "audit-ledger-health"
+  ],
+  "components": [
+    {
+      "key": "shipments-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-shipment"
+      ],
+      "layout": {
+        "order": 1,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/shipment",
+        "columns": [
+          "shipmentNo",
+          "storeId",
+          "warehouseId",
+          "carrier",
+          "trackingNo",
+          "bizDate",
+          "status"
+        ],
+        "filters": [
+          "status",
+          "bizDate"
+        ],
+        "actions": [
+          "shipment.pack",
+          "shipment.dispatch",
+          "shipment.sign"
+        ],
+        "detailPage": "shipment-detail",
+        "createPage": "shipment-create"
+      },
+      "presentation": {
+        "frame": {
+          "title": "出库包裹与发货",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "shipmentNo",
+            "copyable": true
+          },
+          {
+            "field": "trackingNo",
+            "copyable": true
+          },
+          {
+            "field": "status",
+            "display": "tag",
+            "valueMap": {
+              "active": {
+                "label": "启用",
+                "tone": "success"
+              },
+              "disabled": {
+                "label": "停用",
+                "tone": "danger"
+              },
+              "archived": {
+                "label": "已归档",
+                "tone": "default"
+              },
+              "open": {
+                "label": "开放",
+                "tone": "primary"
+              },
+              "locked": {
+                "label": "已锁账",
+                "tone": "danger"
+              },
+              "temp": {
+                "label": "临时待核",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已确认",
+                "tone": "success"
+              },
+              "draft": {
+                "label": "草稿",
+                "tone": "default"
+              },
+              "parked": {
+                "label": "挂单",
+                "tone": "warning"
+              },
+              "partial": {
+                "label": "部分分款",
+                "tone": "warning"
+              },
+              "partial_shipped": {
+                "label": "部分发货",
+                "tone": "warning"
+              },
+              "shipped": {
+                "label": "已发货",
+                "tone": "primary"
+              },
+              "completed": {
+                "label": "已完结",
+                "tone": "success"
+              },
+              "committed": {
+                "label": "已过账",
+                "tone": "success"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              },
+              "cancelled": {
+                "label": "已取消",
+                "tone": "default"
+              },
+              "picking": {
+                "label": "待打包",
+                "tone": "default"
+              },
+              "packed": {
+                "label": "已打包",
+                "tone": "warning"
+              },
+              "dispatched": {
+                "label": "已出库",
+                "tone": "primary"
+              },
+              "signed": {
+                "label": "已签收",
+                "tone": "success"
+              },
+              "reversed": {
+                "label": "已红冲",
+                "tone": "danger"
+              },
+              "normal": {
+                "label": "正常",
+                "tone": "success"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "receipts-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-receiptBatch"
+      ],
+      "layout": {
+        "order": 2,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/receiptBatch",
+        "columns": [
+          "batchNo",
+          "purchaseOrderId",
+          "storeId",
+          "warehouseId",
+          "actualArrivedQty",
+          "bizDate",
+          "status"
+        ],
+        "filters": [
+          "status",
+          "bizDate"
+        ],
+        "actions": [
+          "receiptBatch.allocate",
+          "receiptBatch.close-batch"
+        ],
+        "detailPage": "receipt-detail",
+        "createPage": "receipt-create"
+      },
+      "presentation": {
+        "frame": {
+          "title": "到货分款验收",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "batchNo",
+            "copyable": true
+          },
+          {
+            "field": "status",
+            "display": "tag",
+            "valueMap": {
+              "active": {
+                "label": "启用",
+                "tone": "success"
+              },
+              "disabled": {
+                "label": "停用",
+                "tone": "danger"
+              },
+              "archived": {
+                "label": "已归档",
+                "tone": "default"
+              },
+              "open": {
+                "label": "开放",
+                "tone": "primary"
+              },
+              "locked": {
+                "label": "已锁账",
+                "tone": "danger"
+              },
+              "temp": {
+                "label": "临时待核",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已确认",
+                "tone": "success"
+              },
+              "draft": {
+                "label": "草稿",
+                "tone": "default"
+              },
+              "parked": {
+                "label": "挂单",
+                "tone": "warning"
+              },
+              "partial": {
+                "label": "部分分款",
+                "tone": "warning"
+              },
+              "partial_shipped": {
+                "label": "部分发货",
+                "tone": "warning"
+              },
+              "shipped": {
+                "label": "已发货",
+                "tone": "primary"
+              },
+              "completed": {
+                "label": "已完结",
+                "tone": "success"
+              },
+              "committed": {
+                "label": "已过账",
+                "tone": "success"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              },
+              "cancelled": {
+                "label": "已取消",
+                "tone": "default"
+              },
+              "picking": {
+                "label": "待打包",
+                "tone": "default"
+              },
+              "packed": {
+                "label": "已打包",
+                "tone": "warning"
+              },
+              "dispatched": {
+                "label": "已出库",
+                "tone": "primary"
+              },
+              "signed": {
+                "label": "已签收",
+                "tone": "success"
+              },
+              "reversed": {
+                "label": "已红冲",
+                "tone": "danger"
+              },
+              "normal": {
+                "label": "正常",
+                "tone": "success"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "warehouse-as-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-afterSalesOrder"
+      ],
+      "layout": {
+        "order": 3,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/afterSalesOrder",
+        "columns": [
+          "asNo",
+          "originSalesOrderId",
+          "afterSalesType",
+          "bizDate",
+          "goodsStatus",
+          "financeStatus",
+          "refundDueCents"
+        ],
+        "filters": [
+          "afterSalesType",
+          "goodsStatus",
+          "financeStatus",
+          "bizDate"
+        ],
+        "actions": [
+          "afterSalesOrder.inspect-goods"
+        ],
+        "detailPage": "as-detail"
+      },
+      "presentation": {
+        "frame": {
+          "title": "售后退货待验货",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "refundDueCents",
+            "label": "应退净额",
+            "scale": 100,
+            "precision": 2,
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "asNo",
+            "copyable": true
+          },
+          {
+            "field": "afterSalesType",
+            "display": "tag",
+            "valueMap": {
+              "cancel_unshipped": {
+                "label": "未发取消",
+                "tone": "default"
+              },
+              "return_goods": {
+                "label": "退货退款",
+                "tone": "warning"
+              },
+              "exchange": {
+                "label": "换货",
+                "tone": "primary"
+              },
+              "refund_only_allowance": {
+                "label": "仅退款补贴",
+                "tone": "danger"
+              }
+            }
+          },
+          {
+            "field": "goodsStatus",
+            "display": "tag",
+            "valueMap": {
+              "requested": {
+                "label": "已申请",
+                "tone": "default"
+              },
+              "awaiting_return": {
+                "label": "待寄回",
+                "tone": "warning"
+              },
+              "inspected": {
+                "label": "已验货",
+                "tone": "primary"
+              },
+              "not_required": {
+                "label": "无需退货",
+                "tone": "default"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "financeStatus",
+            "display": "tag",
+            "valueMap": {
+              "unsettled": {
+                "label": "未结算",
+                "tone": "warning"
+              },
+              "partial_settled": {
+                "label": "部分结算",
+                "tone": "primary"
+              },
+              "settled": {
+                "label": "已结清",
+                "tone": "success"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "inventory-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-inventoryBalance"
+      ],
+      "layout": {
+        "order": 4,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/inventoryBalance",
+        "columns": [
+          "balanceKey",
+          "warehouseId",
+          "skuId",
+          "binCode",
+          "onHandGood",
+          "reservedQty",
+          "availableQty",
+          "defectiveQty",
+          "negativeDebtQty",
+          "costStatus",
+          "status"
+        ],
+        "filters": [
+          "status",
+          "costStatus",
+          "binCode"
+        ],
+        "actions": [
+          "inventoryBalance.inspect-matrix"
+        ]
+      },
+      "presentation": {
+        "frame": {
+          "title": "11 维多态库存余额",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "negativeDebtQty",
+            "thresholds": [
+              {
+                "min": 1,
+                "tone": "danger",
+                "label": "负库存欠货"
+              }
+            ]
+          },
+          {
+            "field": "costStatus",
+            "display": "tag",
+            "valueMap": {
+              "pending": {
+                "label": "待核进价",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已核价",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "status",
+            "display": "tag",
+            "valueMap": {
+              "active": {
+                "label": "启用",
+                "tone": "success"
+              },
+              "disabled": {
+                "label": "停用",
+                "tone": "danger"
+              },
+              "archived": {
+                "label": "已归档",
+                "tone": "default"
+              },
+              "open": {
+                "label": "开放",
+                "tone": "primary"
+              },
+              "locked": {
+                "label": "已锁账",
+                "tone": "danger"
+              },
+              "temp": {
+                "label": "临时待核",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已确认",
+                "tone": "success"
+              },
+              "draft": {
+                "label": "草稿",
+                "tone": "default"
+              },
+              "parked": {
+                "label": "挂单",
+                "tone": "warning"
+              },
+              "partial": {
+                "label": "部分分款",
+                "tone": "warning"
+              },
+              "partial_shipped": {
+                "label": "部分发货",
+                "tone": "warning"
+              },
+              "shipped": {
+                "label": "已发货",
+                "tone": "primary"
+              },
+              "completed": {
+                "label": "已完结",
+                "tone": "success"
+              },
+              "committed": {
+                "label": "已过账",
+                "tone": "success"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              },
+              "cancelled": {
+                "label": "已取消",
+                "tone": "default"
+              },
+              "picking": {
+                "label": "待打包",
+                "tone": "default"
+              },
+              "packed": {
+                "label": "已打包",
+                "tone": "warning"
+              },
+              "dispatched": {
+                "label": "已出库",
+                "tone": "primary"
+              },
+              "signed": {
+                "label": "已签收",
+                "tone": "success"
+              },
+              "reversed": {
+                "label": "已红冲",
+                "tone": "danger"
+              },
+              "normal": {
+                "label": "正常",
+                "tone": "success"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "ledgers-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-inventoryLedger"
+      ],
+      "layout": {
+        "order": 5,
+        "span": 24
+      },
+      "properties": {
+        "entity": "/clearLedger/inventoryLedger",
+        "columns": [
+          "ledgerNo",
+          "warehouseId",
+          "skuId",
+          "bucket",
+          "deltaQty",
+          "balanceAfter",
+          "refType",
+          "refCode",
+          "bizDate"
+        ],
+        "filters": [
+          "bucket",
+          "refType",
+          "bizDate",
+          "refCode"
+        ],
+        "readonly": true
+      },
+      "presentation": {
+        "frame": {
+          "title": "不可变库存流水",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "ledgerNo",
+            "copyable": true
+          },
+          {
+            "field": "bucket",
+            "display": "tag",
+            "valueMap": {
+              "on_hand_good": {
+                "label": "正品在库",
+                "tone": "success"
+              },
+              "reserved": {
+                "label": "销售占用",
+                "tone": "warning"
+              },
+              "purchase_in_transit": {
+                "label": "采购在途",
+                "tone": "primary"
+              },
+              "defective": {
+                "label": "残次隔离",
+                "tone": "danger"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "opening-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-openingStockBatch"
+      ],
+      "layout": {
+        "order": 6,
+        "span": 12
+      },
+      "properties": {
+        "entity": "/clearLedger/openingStockBatch",
+        "columns": [
+          "batchNo",
+          "storeId",
+          "warehouseId",
+          "bizDate",
+          "status"
+        ],
+        "filters": [
+          "status",
+          "bizDate"
+        ],
+        "actions": [
+          "openingStockBatch.commit",
+          "openingStockBatch.cancel"
+        ],
+        "detailPage": "opening-detail",
+        "createPage": "opening-create"
+      },
+      "presentation": {
+        "frame": {
+          "title": "期初建账批次",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "batchNo",
+            "copyable": true
+          },
+          {
+            "field": "status",
+            "display": "tag",
+            "valueMap": {
+              "active": {
+                "label": "启用",
+                "tone": "success"
+              },
+              "disabled": {
+                "label": "停用",
+                "tone": "danger"
+              },
+              "archived": {
+                "label": "已归档",
+                "tone": "default"
+              },
+              "open": {
+                "label": "开放",
+                "tone": "primary"
+              },
+              "locked": {
+                "label": "已锁账",
+                "tone": "danger"
+              },
+              "temp": {
+                "label": "临时待核",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已确认",
+                "tone": "success"
+              },
+              "draft": {
+                "label": "草稿",
+                "tone": "default"
+              },
+              "parked": {
+                "label": "挂单",
+                "tone": "warning"
+              },
+              "partial": {
+                "label": "部分分款",
+                "tone": "warning"
+              },
+              "partial_shipped": {
+                "label": "部分发货",
+                "tone": "warning"
+              },
+              "shipped": {
+                "label": "已发货",
+                "tone": "primary"
+              },
+              "completed": {
+                "label": "已完结",
+                "tone": "success"
+              },
+              "committed": {
+                "label": "已过账",
+                "tone": "success"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              },
+              "cancelled": {
+                "label": "已取消",
+                "tone": "default"
+              },
+              "picking": {
+                "label": "待打包",
+                "tone": "default"
+              },
+              "packed": {
+                "label": "已打包",
+                "tone": "warning"
+              },
+              "dispatched": {
+                "label": "已出库",
+                "tone": "primary"
+              },
+              "signed": {
+                "label": "已签收",
+                "tone": "success"
+              },
+              "reversed": {
+                "label": "已红冲",
+                "tone": "danger"
+              },
+              "normal": {
+                "label": "正常",
+                "tone": "success"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "print-snapshots-table",
+      "type": "entity-table",
+      "dataSources": [
+        "R-printSnapshot"
+      ],
+      "layout": {
+        "order": 7,
+        "span": 12
+      },
+      "properties": {
+        "entity": "/clearLedger/printSnapshot",
+        "columns": [
+          "snapshotNo",
+          "refType",
+          "refCode",
+          "templateType"
+        ],
+        "filters": [
+          "refType",
+          "templateType",
+          "refCode"
+        ],
+        "readonly": true
+      },
+      "presentation": {
+        "frame": {
+          "title": "不可变打印快照",
+          "showTitle": true,
+          "borderWidth": 1
+        },
+        "fields": [
+          {
+            "field": "snapshotNo",
+            "copyable": true
+          }
+        ]
+      }
+    }
+  ],
+  "description": "面向仓管与理货岗位：整合出库发货、到货分款、售后验货、库存余额流水、期初建账与打印快照"
+}

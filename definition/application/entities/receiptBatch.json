@@ -479,7 +479,7 @@
               ],
               "titleTemplate": "待分款收货批：{batchNo}",
               "contentTemplate": "批次 {batchNo}（实到 {actualArrivedQty} 件）尚未完成全部分款结批。",
-              "route": "/receipts",
+              "route": "/warehouse",
               "sourceAction": "",
               "assigneeRole": "warehouse-keeper"
             }
@@ -503,7 +503,7 @@
               ],
               "titleTemplate": "待分款收货批：{batchNo}",
               "contentTemplate": "批次 {batchNo}（实到 {actualArrivedQty} 件）尚未完成全部分款结批。",
-              "route": "/receipts",
+              "route": "/warehouse",
               "sourceAction": "",
               "assigneeRole": "warehouse-keeper"
             }
