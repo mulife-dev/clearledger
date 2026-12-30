@@ -17,7 +17,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	}
 	record, ok := input["record"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少采购单记录")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少采购单记录", nil)
 	}
 	poID := extractRefID(record["id"])
 	poNo := toStringVal(record["poNo"])
@@ -26,60 +26,65 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	supplierID := extractRefID(record["supplierId"])
 	bizDate := toStringVal(record["bizDate"])
 	if poID == "" || storeID == "" || warehouseID == "" || supplierID == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: 采购单缺少主键或组织/供应商关联")
+		return failBusiness(output, "ERR_INVALID_INPUT", "采购单缺少主键或组织/供应商关联", nil)
 	}
 
-	// MP-02 upgrade hook: pass params filter for storeId
 	periods, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "accountingPeriod",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"storeId": storeID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
 	}
-	if err := isPeriodLocked(periods, storeID, bizDate); err != nil {
-		return err
+	if code, msg := isPeriodLocked(periods, storeID, bizDate); code != "" {
+		return failBusiness(output, code, msg, map[string]any{"storeId": storeID, "bizDate": bizDate})
 	}
 
-	// MP-02 upgrade hook: pass params filter for purchaseOrderId
 	allLines, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "purchaseLine",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"purchaseOrderId": poID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
 	}
-	lines := make([]map[string]any, 0)
+	lines := make([]map[string]any, 0, len(allLines))
+	skuIDs := make([]string, 0, len(allLines))
+	skuSeen := map[string]bool{}
 	for _, line := range allLines {
 		if extractRefID(line["purchaseOrderId"]) == poID {
 			lines = append(lines, line)
+			if toStringVal(line["lineMode"]) == "exact_sku" {
+				skuIDs = appendUnique(skuIDs, skuSeen, extractRefID(line["skuId"]))
+			}
 		}
 	}
 	if len(lines) == 0 {
-		return fmt.Errorf("ERR_INVALID_INPUT: 采购单不含明细行")
+		return failBusiness(output, "ERR_INVALID_INPUT", "采购单不含明细行", map[string]any{"purchaseOrderId": poID})
 	}
-	if len(lines) > 15 {
-		return fmt.Errorf("ERR_BATCH_LIMIT_EXCEEDED: 单批采购明细超过 15 行上限（当前 %d 行）", len(lines))
+	if len(lines) > 50 {
+		return failBusiness(output, "ERR_BATCH_LIMIT_EXCEEDED", fmt.Sprintf("单批采购明细超过 50 行上限（当前 %d 行）", len(lines)), map[string]any{"lineCount": len(lines), "limit": 50})
 	}
 
-	// MP-02 upgrade hook: pass params filter for warehouseId
-	allBalances, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "inventoryBalance",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
 	balBySKU := map[string]map[string]any{}
-	for _, b := range allBalances {
-		if extractRefID(b["warehouseId"]) == warehouseID && toStringVal(b["binCode"]) == "DEFAULT" {
-			balBySKU[extractRefID(b["skuId"])] = b
+	if len(skuIDs) > 0 {
+		allBalances, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "inventoryBalance",
+			"_entityPkgPath": "/clearLedger",
+			"params":         map[string]any{"warehouseId": warehouseID, "binCode": "DEFAULT"},
+			"in":             map[string]any{"skuId": skuIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, b := range allBalances {
+			if extractRefID(b["warehouseId"]) == warehouseID && toStringVal(b["binCode"]) == "DEFAULT" {
+				balBySKU[extractRefID(b["skuId"])] = b
+			}
 		}
 	}
 
@@ -105,11 +110,11 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	for i, line := range lines {
 		orderedQty, err := toInt64Val(line["orderedQty"])
 		if err != nil || orderedQty <= 0 {
-			return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行订货数量必须为正整数", i+1)
+			return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("第 %d 行订货数量必须为正整数", i+1), map[string]any{"lineIndex": i + 1})
 		}
 		unitPrice, hasPrice, err := toOptInt64(line["unitPriceCents"])
 		if err != nil || (hasPrice && unitPrice < 0) {
-			return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行进价非法", i+1)
+			return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("第 %d 行进价非法", i+1), map[string]any{"lineIndex": i + 1})
 		}
 		if hasPrice {
 			confirmedAmount += orderedQty * unitPrice

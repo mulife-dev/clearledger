@@ -2,7 +2,6 @@ package block
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/muidea/magicBase/internal/modules/blocks/interpreter/pkg/helper"
 )
@@ -13,7 +12,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	}
 	record, ok := input["record"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少销售单记录")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少销售单记录", nil)
 	}
 	soID := extractRefID(record["id"])
 	storeID := extractRefID(record["storeId"])
@@ -21,7 +20,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	customerID := extractRefID(record["customerId"])
 	headerDiscount, _ := toInt64Val(record["headerDiscountCents"])
 	if soID == "" || storeID == "" || warehouseID == "" || customerID == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: 销售单缺少主键或仓店/客户关联")
+		return failBusiness(output, "ERR_INVALID_INPUT", "销售单缺少主键或仓店/客户关联", nil)
 	}
 
 	customer := map[string]any{}
@@ -42,12 +41,11 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		customerClass = "wholesale"
 	}
 
-	// MP-02 upgrade hook: pass params filter for storeId
 	policies, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "storePolicy",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"storeId": storeID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
@@ -66,79 +64,93 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		}
 	}
 
-	// MP-02 upgrade hook: pass params filter for salesOrderId
 	allLines, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "salesLine",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"salesOrderId": soID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
 	}
-	lines := make([]map[string]any, 0)
+	lines := make([]map[string]any, 0, len(allLines))
+	skuIDs := make([]string, 0, len(allLines))
+	skuSeen := map[string]bool{}
 	for _, l := range allLines {
 		if extractRefID(l["salesOrderId"]) == soID {
 			lines = append(lines, l)
+			skuIDs = appendUnique(skuIDs, skuSeen, extractRefID(l["skuId"]))
 		}
 	}
 
-	// MP-02 upgrade hook: pass params filter for storeId
-	priceRows, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "priceBook",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
 	priceBySKUTier := map[string]map[string]any{}
-	for _, pr := range priceRows {
-		skuID := extractRefID(pr["skuId"])
-		prTier := toStringVal(pr["priceTier"])
-		// Strictly shield wholesale tiers from retail customers.
-		if !wholesale && (prTier == "wholesale_single" || prTier == "wholesale_pack") {
-			continue
-		}
-		priceBySKUTier[skuID+"|"+prTier] = pr
-	}
-
-	// MP-02 upgrade hook: pass params filter for partyId
-	memRows, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "partyPriceMemory",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
 	memBySKU := map[string]int64{}
-	for _, mr := range memRows {
-		if extractRefID(mr["partyId"]) == customerID {
-			p, err := toInt64Val(mr["lastUnitPriceCents"])
-			if err == nil && p > 0 {
-				memBySKU[extractRefID(mr["skuId"])] = p
+	availBySKU := map[string]int64{}
+	if len(skuIDs) > 0 {
+		// Global price books may have storeId=null, so filter by skuId IN (...) and prefer store-specific overrides.
+		priceRows, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "priceBook",
+			"_entityPkgPath": "/clearLedger",
+			"in":             map[string]any{"skuId": skuIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		priceIsStoreSpecific := map[string]bool{}
+		for _, pr := range priceRows {
+			prStore := extractRefID(pr["storeId"])
+			if prStore != "" && prStore != storeID {
+				continue
+			}
+			skuID := extractRefID(pr["skuId"])
+			prTier := toStringVal(pr["priceTier"])
+			// Strictly shield wholesale tiers from retail customers.
+			if !wholesale && (prTier == "wholesale_single" || prTier == "wholesale_pack") {
+				continue
+			}
+			key := skuID + "|" + prTier
+			isSpec := prStore == storeID
+			if _, exists := priceBySKUTier[key]; !exists || (isSpec && !priceIsStoreSpecific[key]) {
+				priceBySKUTier[key] = pr
+				priceIsStoreSpecific[key] = isSpec
 			}
 		}
-	}
 
-	// MP-02 upgrade hook: pass params filter for warehouseId
-	balRows, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "inventoryBalance",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
-	availBySKU := map[string]int64{}
-	for _, b := range balRows {
-		if extractRefID(b["warehouseId"]) == warehouseID && toStringVal(b["binCode"]) == "DEFAULT" {
-			av, _ := toInt64Val(b["availableQty"])
-			availBySKU[extractRefID(b["skuId"])] = av
+		memRows, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "partyPriceMemory",
+			"_entityPkgPath": "/clearLedger",
+			"params":         map[string]any{"partyId": customerID},
+			"in":             map[string]any{"skuId": skuIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, mr := range memRows {
+			if extractRefID(mr["partyId"]) == customerID {
+				p, err := toInt64Val(mr["lastUnitPriceCents"])
+				if err == nil && p > 0 {
+					memBySKU[extractRefID(mr["skuId"])] = p
+				}
+			}
+		}
+
+		balRows, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "inventoryBalance",
+			"_entityPkgPath": "/clearLedger",
+			"params":         map[string]any{"warehouseId": warehouseID, "binCode": "DEFAULT"},
+			"in":             map[string]any{"skuId": skuIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, b := range balRows {
+			if extractRefID(b["warehouseId"]) == warehouseID && toStringVal(b["binCode"]) == "DEFAULT" {
+				av, _ := toInt64Val(b["availableQty"])
+				availBySKU[extractRefID(b["skuId"])] = av
+			}
 		}
 	}
 
@@ -208,9 +220,9 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		gross += subtotals[i]
 	}
 
-	discounts, err := allocateHeaderDiscount(subtotals, lineIDs, headerDiscount)
-	if err != nil {
-		return err
+	discounts, dCode, dMsg := allocateHeaderDiscount(subtotals, lineIDs, headerDiscount)
+	if dCode != "" {
+		return failBusiness(output, dCode, dMsg, map[string]any{"grossCents": gross, "discountCents": headerDiscount})
 	}
 
 	previewLines := make([]map[string]any, 0, len(lines))

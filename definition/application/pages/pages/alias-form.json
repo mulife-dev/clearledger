@@ -63,6 +63,18 @@
         ],
         "createPrefill": [
           "spuId"
+        ],
+        "optionCascades": [
+          {
+            "field": "skuId",
+            "dependsOn": [
+              {
+                "formField": "spuId",
+                "targetRelationField": "spuId",
+                "required": false
+              }
+            ]
+          }
         ]
       }
     }

@@ -17,7 +17,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	}
 	record, ok := input["record"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少售后单记录")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少售后单记录", nil)
 	}
 	asID := extractRefID(record["id"])
 	asNo := toStringVal(record["asNo"])
@@ -26,37 +26,43 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	bizDate := toStringVal(record["bizDate"])
 	asType := toStringVal(record["afterSalesType"])
 	if asID == "" || storeID == "" || warehouseID == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: 售后单缺少主键或仓店关联")
+		return failBusiness(output, "ERR_INVALID_INPUT", "售后单缺少主键或仓店关联", nil)
 	}
 
-	// MP-02 upgrade hook: pass params filter for storeId
 	periods, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "accountingPeriod",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"storeId": storeID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
 	}
-	if err := isPeriodLocked(periods, storeID, bizDate); err != nil {
-		return err
+	if code, msg := isPeriodLocked(periods, storeID, bizDate); code != "" {
+		return failBusiness(output, code, msg, map[string]any{"storeId": storeID, "bizDate": bizDate})
 	}
 
-	// MP-02 upgrade hook: pass params filter for afterSalesOrderId
 	allLines, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "afterSaleLine",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"afterSalesOrderId": asID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
 	}
-	lines := make([]map[string]any, 0)
+	lines := make([]map[string]any, 0, len(allLines))
+	skuIDs := make([]string, 0, len(allLines))
+	skuSeen := map[string]bool{}
+	originSLIDs := make([]string, 0, len(allLines))
+	originSLSeen := map[string]bool{}
 	for _, l := range allLines {
 		if extractRefID(l["afterSalesOrderId"]) == asID {
 			lines = append(lines, l)
+			skuIDs = appendUnique(skuIDs, skuSeen, extractRefID(l["skuId"]))
+			if toStringVal(l["direction"]) == "return_in" {
+				originSLIDs = appendUnique(originSLIDs, originSLSeen, extractRefID(l["originSalesLineId"]))
+			}
 		}
 	}
 
@@ -93,10 +99,10 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	}
 
 	if len(lines) == 0 {
-		return fmt.Errorf("ERR_INVALID_INPUT: 退换售后单不含明细行")
+		return failBusiness(output, "ERR_INVALID_INPUT", "退换售后单不含明细行", map[string]any{"afterSalesOrderId": asID})
 	}
-	if len(lines) > 15 {
-		return fmt.Errorf("ERR_BATCH_LIMIT_EXCEEDED: 单批售后明细超过 15 行上限（当前 %d 行）", len(lines))
+	if len(lines) > 50 {
+		return failBusiness(output, "ERR_BATCH_LIMIT_EXCEEDED", fmt.Sprintf("单批售后明细超过 50 行上限（当前 %d 行）", len(lines)), map[string]any{"lineCount": len(lines), "limit": 50})
 	}
 
 	warehouseRow := map[string]any{}
@@ -108,12 +114,11 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		return err
 	}
 
-	// MP-02 upgrade hook: pass params filter for storeId
 	policies, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "storePolicy",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"storeId": storeID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
@@ -126,36 +131,39 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		}
 	}
 
-	// MP-02 upgrade hook: pass params filter for warehouseId
-	allBalances, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "inventoryBalance",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
 	balBySKU := map[string]map[string]any{}
-	for _, b := range allBalances {
-		if extractRefID(b["warehouseId"]) == warehouseID && toStringVal(b["binCode"]) == "DEFAULT" {
-			balBySKU[extractRefID(b["skuId"])] = b
+	if len(skuIDs) > 0 {
+		allBalances, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "inventoryBalance",
+			"_entityPkgPath": "/clearLedger",
+			"params":         map[string]any{"warehouseId": warehouseID, "binCode": "DEFAULT"},
+			"in":             map[string]any{"skuId": skuIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, b := range allBalances {
+			if extractRefID(b["warehouseId"]) == warehouseID && toStringVal(b["binCode"]) == "DEFAULT" {
+				balBySKU[extractRefID(b["skuId"])] = b
+			}
 		}
 	}
 
-	// MP-02 upgrade hook: pass params filter for originSalesLine IDs IN (...)
-	allSalesLines, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "salesLine",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
 	salesLineByID := map[string]map[string]any{}
-	for _, sl := range allSalesLines {
-		salesLineByID[extractRefID(sl["id"])] = sl
+	if len(originSLIDs) > 0 {
+		allSalesLines, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "salesLine",
+			"_entityPkgPath": "/clearLedger",
+			"in":             map[string]any{"id": originSLIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, sl := range allSalesLines {
+			salesLineByID[extractRefID(sl["id"])] = sl
+		}
 	}
 
 	type balAgg struct {
@@ -191,22 +199,22 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		skuID := extractRefID(l["skuId"])
 		qty, err := toInt64Val(l["qty"])
 		if err != nil || qty <= 0 {
-			return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行售后数量必须为正整数", i+1)
+			return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("第 %d 行售后数量必须为正整数", i+1), map[string]any{"lineIndex": i + 1})
 		}
 		unitRef, err := toInt64Val(l["unitRefundCents"])
 		if err != nil || unitRef < 0 {
-			return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行售后单价非法", i+1)
+			return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("第 %d 行售后单价非法", i+1), map[string]any{"lineIndex": i + 1})
 		}
 		bal, ok := balBySKU[skuID]
 		if !ok {
-			return fmt.Errorf("ERR_INVALID_STATE: SKU %s 缺少库存余额记录", skuID)
+			return failBusiness(output, "ERR_INVALID_STATE", fmt.Sprintf("SKU %s 缺少库存余额记录", skuID), map[string]any{"skuId": skuID})
 		}
 
 		if dir == "return_in" {
 			originID := extractRefID(l["originSalesLineId"])
 			origin, ok := salesLineByID[originID]
 			if !ok {
-				return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行退货缺少原销售明细 %s", i+1, originID)
+				return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("第 %d 行退货缺少原销售明细 %s", i+1, originID), map[string]any{"lineIndex": i + 1, "originSalesLineId": originID})
 			}
 			originQty, _ := toInt64Val(origin["qty"])
 			shippedQty, _ := toInt64Val(origin["shippedQty"])
@@ -217,13 +225,13 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			}
 			retBySalesLine[originID] += qty
 			if returnedQty+retBySalesLine[originID] > shippedQty {
-				return fmt.Errorf("ERR_OVER_ALLOCATION: 退货数量 %d 超过已发货上限 %d", returnedQty+retBySalesLine[originID], shippedQty)
+				return failBusiness(output, "ERR_OVER_ALLOCATION", fmt.Sprintf("退货数量 %d 超过已发货上限 %d", returnedQty+retBySalesLine[originID], shippedQty), map[string]any{"returnedTotal": returnedQty + retBySalesLine[originID], "shippedQty": shippedQty})
 			}
 			// Cap refund strictly at pro-rata allocated net cents (anti-arbitrage).
 			if originQty > 0 {
 				maxRefund := (allocNet * qty) / originQty
 				if unitRef*qty > maxRefund {
-					return fmt.Errorf("ERR_REFUND_EXCEEDS_NET: 申请退额 %d 超过原单分摊净额上限 %d", unitRef*qty, maxRefund)
+					return failBusiness(output, "ERR_REFUND_EXCEEDS_NET", fmt.Sprintf("申请退额 %d 超过原单分摊净额上限 %d", unitRef*qty, maxRefund), map[string]any{"requestedCents": unitRef * qty, "maxRefundCents": maxRefund})
 				}
 			}
 			returnTotal += unitRef * qty
@@ -275,7 +283,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			}
 		} else if dir == "exchange_out" {
 			if asType != "exchange" {
-				return fmt.Errorf("ERR_INVALID_INPUT: 非换货单不允许包含 exchange_out 行")
+				return failBusiness(output, "ERR_INVALID_INPUT", "非换货单不允许包含 exchange_out 行", map[string]any{"afterSalesType": asType})
 			}
 			exchangeOutTotal += unitRef * qty
 			agg := ensureAgg(skuID)
@@ -328,7 +336,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		newOnHand := onHand + agg.addGood
 		newRes := reserved + agg.addReserve
 		if agg.addReserve > 0 && !allowNegative && newRes > newOnHand {
-			return fmt.Errorf("ERR_NEGATIVE_STOCK_BLOCKED: 换出 SKU %s 可用库存不足", skuID)
+			return failBusiness(output, "ERR_NEGATIVE_STOCK_BLOCKED", fmt.Sprintf("换出 SKU %s 可用库存不足", skuID), map[string]any{"skuId": skuID, "onHandGood": newOnHand, "reservedQty": newRes})
 		}
 		newPending := pendingShip + agg.addReserve
 		newAvail := maxInt64(0, newOnHand-newRes)

@@ -553,6 +553,14 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:allocate",
+        "enabled": true
+      },
+      {
+        "key": "action:close-batch",
+        "enabled": true
       }
     ]
   },
@@ -740,7 +748,11 @@
               ]
             }
           ],
-          "timeoutMs": 1000
+          "budgetTier": "batch",
+          "timeoutMs": 3000,
+          "maxReadQueries": 32,
+          "maxReadPageSize": 200,
+          "maxMutations": 200
         }
       },
       {
@@ -850,7 +862,11 @@
               ]
             }
           ],
-          "timeoutMs": 1000
+          "budgetTier": "batch",
+          "timeoutMs": 3000,
+          "maxReadQueries": 32,
+          "maxReadPageSize": 200,
+          "maxMutations": 200
         }
       }
     ]

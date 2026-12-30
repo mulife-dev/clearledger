@@ -13,25 +13,25 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	}
 	record, ok := input["record"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少采购明细行记录")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少采购明细行记录", nil)
 	}
 	params, ok := input["input"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少补价输入参数")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少补价输入参数", nil)
 	}
 	lineID := extractRefID(record["id"])
 	poID := extractRefID(record["purchaseOrderId"])
 	skuID := extractRefID(record["skuId"])
 	if lineID == "" || poID == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: 采购明细缺少主键或所属采购单")
+		return failBusiness(output, "ERR_INVALID_INPUT", "采购明细缺少主键或所属采购单", nil)
 	}
 	newPrice, err := toInt64Val(params["unitPriceCents"])
 	if err != nil || newPrice <= 0 {
-		return fmt.Errorf("ERR_INVALID_INPUT: 补录进价必须大于 0")
+		return failBusiness(output, "ERR_INVALID_INPUT", "补录进价必须大于 0", nil)
 	}
 	bizDate := toStringVal(params["bizDate"])
 	if bizDate == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少业务日期 bizDate")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少业务日期 bizDate", nil)
 	}
 
 	poRow := map[string]any{}
@@ -45,18 +45,17 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	storeID := extractRefID(poRow["storeId"])
 	warehouseID := extractRefID(poRow["warehouseId"])
 
-	// MP-02 upgrade hook: pass params filter for storeId
 	periods, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "accountingPeriod",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"storeId": storeID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 100},
 	})
 	if err != nil {
 		return err
 	}
-	if err := isPeriodLocked(periods, storeID, bizDate); err != nil {
-		return err
+	if code, msg := isPeriodLocked(periods, storeID, bizDate); code != "" {
+		return failBusiness(output, code, msg, map[string]any{"storeId": storeID, "bizDate": bizDate})
 	}
 
 	orderedQty, _ := toInt64Val(record["orderedQty"])
@@ -91,12 +90,11 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 
 	newAvgCost := newPrice
 	if skuID != "" && warehouseID != "" {
-		// MP-02 upgrade hook: pass params filter for warehouseId and skuId
 		allBalances, _, err := helper.FilterEntityValue(ctx, map[string]any{
 			"_entityName":    "inventoryBalance",
 			"_entityPkgPath": "/clearLedger",
-			"_pageNum":       1,
-			"_pageSize":      100,
+			"params":         map[string]any{"warehouseId": warehouseID, "skuId": skuID, "binCode": "DEFAULT"},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 100},
 		})
 		if err != nil {
 			return err

@@ -8,11 +8,28 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 )
+
+var businessCodeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
+
+// BusinessError mirrors magicBase common.ActionBusinessError for structured rejections.
+type BusinessError struct {
+	BusinessCode string         `json:"businessCode"`
+	Message      string         `json:"message"`
+	Details      map[string]any `json:"details,omitempty"`
+}
+
+func (e *BusinessError) Error() string {
+	if e == nil {
+		return ""
+	}
+	return e.BusinessCode + ": " + e.Message
+}
 
 type ctxKey struct{}
 
@@ -30,7 +47,31 @@ type EffectContract struct {
 	ScriptKey           string            `json:"scriptKey"`
 	AllowedReadEntities []string          `json:"allowedReadEntities"`
 	WriteTargets        []WriteTargetRule `json:"writeTargets"`
+	BudgetTier          string            `json:"budgetTier"`
 	TimeoutMs           int               `json:"timeoutMs"`
+	MaxReadQueries      int               `json:"maxReadQueries"`
+	MaxReadPageSize     int               `json:"maxReadPageSize"`
+	MaxMutations        int               `json:"maxMutations"`
+	MaxCascadeDepth     int               `json:"maxCascadeDepth"`
+}
+
+// EffectiveBudgets resolves per-action runtime budgets matching magicBase limits.
+func (c EffectContract) EffectiveBudgets() (maxQueries, maxPageSize, maxMutations int) {
+	capQ, capPS, capM := 16, 100, 64
+	if c.BudgetTier == "batch" {
+		capQ, capPS, capM = 32, 200, 200
+	}
+	maxQueries, maxPageSize, maxMutations = capQ, capPS, capM
+	if c.MaxReadQueries > 0 && c.MaxReadQueries <= capQ {
+		maxQueries = c.MaxReadQueries
+	}
+	if c.MaxReadPageSize > 0 && c.MaxReadPageSize <= capPS {
+		maxPageSize = c.MaxReadPageSize
+	}
+	if c.MaxMutations > 0 && c.MaxMutations <= capM {
+		maxMutations = c.MaxMutations
+	}
+	return maxQueries, maxPageSize, maxMutations
 }
 
 // Receipt stores the idempotent result of a committed action execution.
@@ -46,10 +87,11 @@ type BlockFunc func(ctx context.Context, input map[string]any, output map[string
 
 // CallScope tracks read-only helper budget for one script invocation.
 type CallScope struct {
-	runtime *Runtime
-	allowed map[string]bool
-	queries int
-	maxQ    int
+	runtime     *Runtime
+	allowed     map[string]bool
+	queries     int
+	maxQ        int
+	maxPageSize int
 }
 
 type actionTransition struct {
@@ -296,7 +338,85 @@ func (s *CallScope) QuerySingle(query map[string]any, out map[string]any) error 
 	return nil
 }
 
-// FilterRows enforces allowedReadEntities, query budget, and pageSize <= 100.
+func extractAnySlice(raw any) ([]any, bool) {
+	switch s := raw.(type) {
+	case []any:
+		return s, true
+	case []string:
+		out := make([]any, len(s))
+		for i, v := range s {
+			out[i] = v
+		}
+		return out, true
+	case []int:
+		out := make([]any, len(s))
+		for i, v := range s {
+			out[i] = v
+		}
+		return out, true
+	case []int64:
+		out := make([]any, len(s))
+		for i, v := range s {
+			out[i] = v
+		}
+		return out, true
+	case []float64:
+		out := make([]any, len(s))
+		for i, v := range s {
+			out[i] = v
+		}
+		return out, true
+	case []map[string]any:
+		out := make([]any, len(s))
+		for i, v := range s {
+			out[i] = v
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
+func unwrapFilterVal(raw any) string {
+	if m, ok := raw.(map[string]any); ok {
+		if idVal, hasID := m["id"]; hasID {
+			return unwrapFilterVal(idVal)
+		}
+	}
+	if raw == nil {
+		return ""
+	}
+	s := strings.TrimSpace(fmt.Sprint(raw))
+	if s == "<nil>" {
+		return ""
+	}
+	return s
+}
+
+func rowMatchesEqual(row map[string]any, field string, want any) bool {
+	got, exists := row[field]
+	if !exists || got == nil {
+		return want == nil
+	}
+	if gb, ok := got.(bool); ok {
+		if wb, ok2 := want.(bool); ok2 {
+			return gb == wb
+		}
+		return strconv.FormatBool(gb) == strings.ToLower(unwrapFilterVal(want))
+	}
+	return unwrapFilterVal(got) == unwrapFilterVal(want)
+}
+
+func rowMatchesIn(row map[string]any, field string, wants []any) bool {
+	for _, w := range wants {
+		if w != nil && rowMatchesEqual(row, field, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// FilterRows enforces allowedReadEntities, query budget, MP-02 params/in/filters/sort, and maxPageSize.
 func (s *CallScope) FilterRows(filter map[string]any) ([]map[string]any, int64, error) {
 	entityPath := entityPathFromQuery(filter)
 	if !s.allowed[entityPath] {
@@ -306,22 +426,161 @@ func (s *CallScope) FilterRows(filter map[string]any) ([]map[string]any, int64, 
 	if s.queries > s.maxQ {
 		return nil, 0, fmt.Errorf("ERR_QUERY_BUDGET_EXCEEDED: script exceeded %d read queries", s.maxQ)
 	}
-	pageSize := 20
-	if ps, ok := filter["_pageSize"]; ok {
-		n, _ := toInt64(ps)
-		if n > 0 {
-			pageSize = int(n)
+	maxPS := s.maxPageSize
+	if maxPS <= 0 {
+		maxPS = 100
+	}
+	pageSize := maxPS
+	pageNum := 1
+	if pMap, ok := filter["pagination"].(map[string]any); ok {
+		if ps, has := pMap["pageSize"]; has {
+			n, _ := toInt64(ps)
+			if n > 0 {
+				if int(n) > maxPS {
+					return nil, 0, fmt.Errorf("ERR_QUERY_BUDGET_EXCEEDED: pageSize %d exceeds %d", n, maxPS)
+				}
+				pageSize = int(n)
+			}
+		}
+		if pn, has := pMap["pageNum"]; has {
+			n, _ := toInt64(pn)
+			if n > 0 {
+				pageNum = int(n)
+			}
 		}
 	}
-	if pageSize > 100 {
-		return nil, 0, fmt.Errorf("ERR_QUERY_BUDGET_EXCEEDED: pageSize %d exceeds 100", pageSize)
+
+	type eqCond struct {
+		field string
+		val   any
 	}
-	rows := s.runtime.List(entityPath)
-	total := int64(len(rows))
-	if len(rows) > pageSize {
-		rows = rows[:pageSize]
+	type inCond struct {
+		field string
+		vals  []any
 	}
-	return rows, total, nil
+	var eqs []eqCond
+	var ins []inCond
+	emptyResult := false
+
+	if rawParams, has := filter["params"]; has && rawParams != nil {
+		pMap, ok := rawParams.(map[string]any)
+		if !ok {
+			return nil, 0, fmt.Errorf("ERR_INVALID_FILTER: params must be map")
+		}
+		for k, v := range pMap {
+			eqs = append(eqs, eqCond{field: k, val: v})
+		}
+	}
+	if rawIn, has := filter["in"]; has && rawIn != nil {
+		iMap, ok := rawIn.(map[string]any)
+		if !ok {
+			return nil, 0, fmt.Errorf("ERR_INVALID_FILTER: in must be map")
+		}
+		for k, v := range iMap {
+			items, ok := extractAnySlice(v)
+			if !ok {
+				return nil, 0, fmt.Errorf("ERR_INVALID_FILTER: in.%s must be slice", k)
+			}
+			if len(items) == 0 {
+				emptyResult = true
+				continue
+			}
+			if len(items) > 200 {
+				return nil, 0, fmt.Errorf("ERR_QUERY_BUDGET_EXCEEDED: in.%s exceeds 200 values", k)
+			}
+			ins = append(ins, inCond{field: k, vals: items})
+		}
+	}
+	if rawFilters, has := filter["filters"]; has && rawFilters != nil {
+		items, ok := extractAnySlice(rawFilters)
+		if !ok {
+			return nil, 0, fmt.Errorf("ERR_INVALID_FILTER: filters must be slice")
+		}
+		if len(items) > 32 {
+			return nil, 0, fmt.Errorf("ERR_QUERY_BUDGET_EXCEEDED: filters exceeds 32 clauses")
+		}
+		for _, item := range items {
+			clause, ok := item.(map[string]any)
+			if !ok || clause == nil {
+				return nil, 0, fmt.Errorf("ERR_INVALID_FILTER: filter item must be map")
+			}
+			fieldName := strings.TrimSpace(fmt.Sprint(clause["field"]))
+			op := strings.TrimSpace(fmt.Sprint(clause["operator"]))
+			switch op {
+			case "eq":
+				eqs = append(eqs, eqCond{field: fieldName, val: clause["value"]})
+			case "in":
+				rawVals, hasVals := clause["values"]
+				if !hasVals {
+					rawVals = clause["value"]
+				}
+				vals, ok := extractAnySlice(rawVals)
+				if !ok {
+					return nil, 0, fmt.Errorf("ERR_INVALID_FILTER: filter in values must be slice")
+				}
+				if len(vals) == 0 {
+					emptyResult = true
+					continue
+				}
+				if len(vals) > 200 {
+					return nil, 0, fmt.Errorf("ERR_QUERY_BUDGET_EXCEEDED: filter in exceeds 200 values")
+				}
+				ins = append(ins, inCond{field: fieldName, vals: vals})
+			default:
+				return nil, 0, fmt.Errorf("ERR_INVALID_FILTER: unsupported operator %s", op)
+			}
+		}
+	}
+	if emptyResult {
+		return []map[string]any{}, 0, nil
+	}
+
+	allRows := s.runtime.List(entityPath)
+	matched := make([]map[string]any, 0, len(allRows))
+	for _, row := range allRows {
+		ok := true
+		for _, c := range eqs {
+			if !rowMatchesEqual(row, c.field, c.val) {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		for _, c := range ins {
+			if !rowMatchesIn(row, c.field, c.vals) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			matched = append(matched, row)
+		}
+	}
+
+	if sortField, ok := filter["_sortField"].(string); ok && strings.TrimSpace(sortField) != "" {
+		sortAsc, _ := filter["_sortAsc"].(bool)
+		sort.SliceStable(matched, func(i, j int) bool {
+			li := unwrapFilterVal(matched[i][sortField])
+			lj := unwrapFilterVal(matched[j][sortField])
+			if sortAsc {
+				return li < lj
+			}
+			return li > lj
+		})
+	}
+
+	start := (pageNum - 1) * pageSize
+	if start >= len(matched) {
+		return []map[string]any{}, 0, nil
+	}
+	end := start + pageSize
+	if end > len(matched) {
+		end = len(matched)
+	}
+	pageRows := matched[start:end]
+	return pageRows, int64(len(pageRows)), nil
 }
 
 func entityPathFromQuery(q map[string]any) string {
@@ -411,7 +670,8 @@ func (rt *Runtime) ExecuteAction(
 	for _, r := range contract.AllowedReadEntities {
 		allowed[r] = true
 	}
-	scope := &CallScope{runtime: rt, allowed: allowed, maxQ: 16}
+	maxQ, maxPS, maxMuts := contract.EffectiveBudgets()
+	scope := &CallScope{runtime: rt, allowed: allowed, maxQ: maxQ, maxPageSize: maxPS}
 	callCtx := context.WithValue(ctx, ctxKey{}, scope)
 
 	input := map[string]any{"action": action}
@@ -424,6 +684,42 @@ func (rt *Runtime) ExecuteAction(
 	output := map[string]any{}
 	if err := fn(callCtx, input, output); err != nil {
 		return Receipt{}, err
+	}
+
+	// Enforce MP-05 structured ActionBusinessError contract.
+	if rawErr, hasErr := output["error"]; hasErr && rawErr != nil {
+		encoded, err := json.Marshal(rawErr)
+		if err != nil {
+			return Receipt{}, fmt.Errorf("ERR_INVALID_BUSINESS_ERROR: unserializable output.error: %w", err)
+		}
+		var bErr struct {
+			BusinessCode string          `json:"businessCode"`
+			Message      string          `json:"message"`
+			Details      json.RawMessage `json:"details"`
+		}
+		if err := json.Unmarshal(encoded, &bErr); err != nil {
+			return Receipt{}, fmt.Errorf("ERR_INVALID_BUSINESS_ERROR: malformed output.error: %w", err)
+		}
+		if !businessCodeRe.MatchString(bErr.BusinessCode) {
+			return Receipt{}, fmt.Errorf("ERR_INVALID_BUSINESS_ERROR: invalid businessCode %q", bErr.BusinessCode)
+		}
+		if strings.TrimSpace(bErr.Message) == "" || len(bErr.Message) > 512 {
+			return Receipt{}, fmt.Errorf("ERR_INVALID_BUSINESS_ERROR: invalid message length %d", len(bErr.Message))
+		}
+		if len(bErr.Details) > 4096 {
+			return Receipt{}, fmt.Errorf("ERR_INVALID_BUSINESS_ERROR: details exceeds 4 KiB (%d bytes)", len(bErr.Details))
+		}
+		var detailsMap map[string]any
+		if len(bErr.Details) > 0 && string(bErr.Details) != "null" {
+			if err := json.Unmarshal(bErr.Details, &detailsMap); err != nil {
+				return Receipt{}, fmt.Errorf("ERR_INVALID_BUSINESS_ERROR: details must be JSON object: %w", err)
+			}
+		}
+		return Receipt{}, &BusinessError{
+			BusinessCode: bErr.BusinessCode,
+			Message:      bErr.Message,
+			Details:      detailsMap,
+		}
 	}
 
 	// Check result size <= 16 KiB
@@ -440,8 +736,8 @@ func (rt *Runtime) ExecuteAction(
 	}
 
 	rawMuts, _ := output["mutations"].([]map[string]any)
-	if len(rawMuts) > 64 {
-		return Receipt{}, fmt.Errorf("ERR_MUTATION_BUDGET_EXCEEDED: %d mutations > 64", len(rawMuts))
+	if len(rawMuts) > maxMuts {
+		return Receipt{}, fmt.Errorf("ERR_MUTATION_BUDGET_EXCEEDED: %d mutations > %d", len(rawMuts), maxMuts)
 	}
 
 	// Build write target lookup

@@ -514,6 +514,10 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:change-barcode",
+        "enabled": true
       }
     ]
   },

@@ -38,7 +38,7 @@
       ],
       "layout": {
         "order": 1,
-        "span": 8
+        "span": 10
       },
       "presentation": {
         "frame": {
@@ -51,19 +51,25 @@
             "skuBalanceCount": "SKU 余额条目",
             "onHandSum": "正品实存合计",
             "availableSum": "可用库存合计",
-            "negativeDebtSum": "负库存挂账合计"
+            "negativeDebtSum": "负库存挂账",
+            "defectiveSum": "残次隔离",
+            "inTransitSum": "采购在途"
           },
           "itemUnits": {
             "skuBalanceCount": "条",
             "onHandSum": "件",
             "availableSum": "件",
-            "negativeDebtSum": "件"
+            "negativeDebtSum": "件",
+            "defectiveSum": "件",
+            "inTransitSum": "件"
           },
           "itemTones": {
             "skuBalanceCount": "primary",
             "onHandSum": "success",
             "availableSum": "primary",
-            "negativeDebtSum": "danger"
+            "negativeDebtSum": "danger",
+            "defectiveSum": "warning",
+            "inTransitSum": "default"
           }
         }
       },
@@ -72,7 +78,9 @@
           "skuBalanceCount",
           "onHandSum",
           "availableSum",
-          "negativeDebtSum"
+          "negativeDebtSum",
+          "defectiveSum",
+          "inTransitSum"
         ]
       }
     },
@@ -95,13 +103,21 @@
         "metrics": {
           "itemLabels": {
             "salesCount": "销售单总数",
-            "salesGrossSum": "折前总额(分)",
-            "salesSettledSum": "已核销(分)"
+            "salesGrossSum": "折前总额",
+            "salesSettledSum": "已核销"
           },
           "itemUnits": {
             "salesCount": "单",
-            "salesGrossSum": "分",
-            "salesSettledSum": "分"
+            "salesGrossSum": "元",
+            "salesSettledSum": "元"
+          },
+          "itemScales": {
+            "salesGrossSum": 100,
+            "salesSettledSum": 100
+          },
+          "itemPrecisions": {
+            "salesGrossSum": 2,
+            "salesSettledSum": 2
           },
           "itemTones": {
             "salesCount": "primary",
@@ -126,7 +142,7 @@
       ],
       "layout": {
         "order": 3,
-        "span": 8
+        "span": 6
       },
       "presentation": {
         "frame": {
@@ -137,11 +153,17 @@
         "metrics": {
           "itemLabels": {
             "poCount": "采购单总数",
-            "poTotalSum": "采购总额(分)"
+            "poTotalSum": "采购总额"
           },
           "itemUnits": {
             "poCount": "单",
-            "poTotalSum": "分"
+            "poTotalSum": "元"
+          },
+          "itemScales": {
+            "poTotalSum": 100
+          },
+          "itemPrecisions": {
+            "poTotalSum": 2
           },
           "itemTones": {
             "poCount": "primary",
@@ -164,7 +186,7 @@
       ],
       "layout": {
         "order": 4,
-        "span": 12
+        "span": 8
       },
       "presentation": {
         "frame": {
@@ -186,7 +208,7 @@
       ],
       "layout": {
         "order": 5,
-        "span": 12
+        "span": 8
       },
       "presentation": {
         "frame": {
@@ -201,17 +223,61 @@
       }
     },
     {
+      "key": "overview-sales-trend",
+      "type": "time-series-chart",
+      "dataSources": [
+        "TB-sales-daily"
+      ],
+      "layout": {
+        "order": 6,
+        "span": 8
+      },
+      "presentation": {
+        "frame": {
+          "title": "近 7 日开单趋势",
+          "showTitle": true,
+          "borderWidth": 1
+        }
+      },
+      "properties": {
+        "timeField": "createdAt",
+        "metrics": [
+          {
+            "field": "id",
+            "label": "日销售单数",
+            "precision": 0
+          }
+        ],
+        "connectNulls": false
+      }
+    },
+    {
       "key": "overview-todos",
       "type": "instance-todos",
       "dataSources": [],
       "layout": {
-        "order": 6,
-        "span": 12
+        "order": 7,
+        "span": 8
       },
       "properties": {
         "title": "待分款 / 待验货 / 负库存待办",
         "defaultStatus": "pending",
-        "pageSize": 20
+        "pageSize": 20,
+        "unauthorizedBehavior": "placeholder"
+      }
+    },
+    {
+      "key": "overview-counters",
+      "type": "instance-counters",
+      "dataSources": [],
+      "layout": {
+        "order": 8,
+        "span": 8
+      },
+      "properties": {
+        "title": "销售开单累加器",
+        "owner": "clearLedger.salesOrder.count",
+        "unauthorizedBehavior": "placeholder"
       }
     },
     {
@@ -219,12 +285,13 @@
       "type": "record-audit-log",
       "dataSources": [],
       "layout": {
-        "order": 7,
-        "span": 12
+        "order": 9,
+        "span": 8
       },
       "properties": {
         "title": "最近账务操作日志",
-        "pageSize": 20
+        "pageSize": 20,
+        "unauthorizedBehavior": "placeholder"
       }
     }
   ],

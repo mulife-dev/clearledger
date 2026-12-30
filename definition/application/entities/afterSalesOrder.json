@@ -672,6 +672,18 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:await-return",
+        "enabled": true
+      },
+      {
+        "key": "action:inspect-goods",
+        "enabled": true
+      },
+      {
+        "key": "action:close",
+        "enabled": true
       }
     ]
   },
@@ -879,7 +891,11 @@
               ]
             }
           ],
-          "timeoutMs": 1000
+          "budgetTier": "batch",
+          "timeoutMs": 3000,
+          "maxReadQueries": 32,
+          "maxReadPageSize": 200,
+          "maxMutations": 200
         }
       },
       {

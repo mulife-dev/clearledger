@@ -11,9 +11,12 @@
     "shippedQty",
     "cancelledQty",
     "returnedQty",
+    "listPriceCents",
     "dealPriceCents",
     "lineSubtotalCents",
     "allocatedNetCents",
+    "isGift",
+    "isDropship",
     "negativeStockFlag",
     "version"
   ],

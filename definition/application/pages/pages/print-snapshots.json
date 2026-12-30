@@ -29,6 +29,19 @@
           "refType",
           "refCode",
           "templateType"
+        ],
+        "filters": [
+          "refType",
+          "templateType",
+          "refCode"
+        ]
+      },
+      "presentation": {
+        "fields": [
+          {
+            "field": "snapshotNo",
+            "copyable": true
+          }
         ]
       }
     }

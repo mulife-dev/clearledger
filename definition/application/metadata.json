@@ -9,7 +9,7 @@
   "version": "0.1.0-dev.1",
   "email": "",
   "author": "clearledger",
-  "description": "服装零售与批发兼营核心进销存与账务内核（Phase 1 单一模型应用基线，基于已核实 P-01..P-15 合同）。",
+  "description": "服装零售与批发兼营核心进销存与账务内核（单一模型定义应用，对齐 magicPlatform/magicRunner 最新能力合同）。",
   "createTime": 0,
   "updateTime": 0,
   "runtimeType": "model-driven",
@@ -187,18 +187,18 @@
     ],
     "permissions": [
       {
-        "key": "builtin-operation-logs.read",
-        "name": "操作日志查看",
+        "key": "builtin-counters.read",
+        "name": "读取应用累加器",
         "permission": 4
       },
       {
-        "key": "builtin-counters.read",
-        "name": "指标计数查看",
+        "key": "builtin-operation-logs.read",
+        "name": "读取应用操作日志",
         "permission": 4
       },
       {
         "key": "builtin-todos.read",
-        "name": "待办事项查看",
+        "name": "读取应用待办",
         "permission": 4
       }
     ],
@@ -350,7 +350,7 @@
       {
         "key": "observation-ops",
         "name": "运行观察员",
-        "scene": "operations",
+        "scene": "usage",
         "subjectType": "account",
         "roleKeys": [
           "application-operation-logs-reader",
@@ -377,11 +377,16 @@
         "scriptKey": "clearLedger.auditLedgerHealth",
         "allowedReadEntities": [
           "/clearLedger/inventoryBalance",
+          "/clearLedger/purchaseLine",
           "/clearLedger/receiptBatch",
           "/clearLedger/afterSalesOrder"
         ],
         "writeTargets": [],
-        "timeoutMs": 1000
+        "budgetTier": "batch",
+        "timeoutMs": 3000,
+        "maxReadQueries": 32,
+        "maxReadPageSize": 200,
+        "maxMutations": 200
       }
     }
   ]

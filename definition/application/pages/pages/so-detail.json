@@ -66,21 +66,162 @@
             "label": "折前总额",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
           },
           {
             "field": "headerDiscountCents",
             "label": "整单优惠",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
           },
           {
             "field": "settledCents",
             "label": "已核销",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "soNo",
+            "copyable": true
+          },
+          {
+            "field": "orderSource",
+            "display": "tag",
+            "valueMap": {
+              "pos": {
+                "label": "门店收银",
+                "tone": "primary"
+              },
+              "wholesale": {
+                "label": "批发开单",
+                "tone": "warning"
+              },
+              "online": {
+                "label": "线上订单",
+                "tone": "success"
+              },
+              "manual": {
+                "label": "人工补单",
+                "tone": "default"
+              }
+            }
+          },
+          {
+            "field": "splitShipPolicy",
+            "display": "tag",
+            "valueMap": {
+              "allow_split": {
+                "label": "允许拆包",
+                "tone": "success"
+              },
+              "ship_complete": {
+                "label": "齐货整发",
+                "tone": "warning"
+              }
+            }
+          },
+          {
+            "field": "status",
+            "display": "tag",
+            "valueMap": {
+              "active": {
+                "label": "启用",
+                "tone": "success"
+              },
+              "disabled": {
+                "label": "停用",
+                "tone": "danger"
+              },
+              "archived": {
+                "label": "已归档",
+                "tone": "default"
+              },
+              "open": {
+                "label": "开放",
+                "tone": "primary"
+              },
+              "locked": {
+                "label": "已锁账",
+                "tone": "danger"
+              },
+              "temp": {
+                "label": "临时待核",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已确认",
+                "tone": "success"
+              },
+              "draft": {
+                "label": "草稿",
+                "tone": "default"
+              },
+              "parked": {
+                "label": "挂单",
+                "tone": "warning"
+              },
+              "partial": {
+                "label": "部分分款",
+                "tone": "warning"
+              },
+              "partial_shipped": {
+                "label": "部分发货",
+                "tone": "warning"
+              },
+              "shipped": {
+                "label": "已发货",
+                "tone": "primary"
+              },
+              "completed": {
+                "label": "已完结",
+                "tone": "success"
+              },
+              "committed": {
+                "label": "已过账",
+                "tone": "success"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              },
+              "cancelled": {
+                "label": "已取消",
+                "tone": "default"
+              },
+              "picking": {
+                "label": "待打包",
+                "tone": "default"
+              },
+              "packed": {
+                "label": "已打包",
+                "tone": "warning"
+              },
+              "dispatched": {
+                "label": "已出库",
+                "tone": "primary"
+              },
+              "signed": {
+                "label": "已签收",
+                "tone": "success"
+              },
+              "reversed": {
+                "label": "已红冲",
+                "tone": "danger"
+              },
+              "normal": {
+                "label": "正常",
+                "tone": "success"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
           }
         ]
       }
@@ -111,7 +252,25 @@
             "from": "routeRecord",
             "path": "id"
           }
-        ]
+        ],
+        "inlineEdit": {
+          "enabled": true,
+          "fields": [
+            "lineKey",
+            "skuId",
+            "qty",
+            "listPriceCents",
+            "dealPriceCents",
+            "isGift",
+            "isDropship"
+          ],
+          "parentStateField": "status",
+          "editableParentStates": [
+            "draft",
+            "parked"
+          ],
+          "allowCreate": true
+        }
       },
       "presentation": {
         "fields": [
@@ -120,23 +279,62 @@
             "label": "成交单价",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
           },
           {
             "field": "lineSubtotalCents",
             "label": "折前小计",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
           },
           {
             "field": "allocatedNetCents",
             "label": "分摊净额",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "isGift",
+            "booleanLabels": {
+              "true": "是",
+              "false": "否"
+            }
+          },
+          {
+            "field": "isDropship",
+            "booleanLabels": {
+              "true": "是",
+              "false": "否"
+            }
+          },
+          {
+            "field": "negativeStockFlag",
+            "booleanLabels": {
+              "true": "是",
+              "false": "否"
+            }
           }
         ]
+      }
+    },
+    {
+      "key": "so-detail-audit-log",
+      "type": "record-audit-log",
+      "dataSources": [],
+      "layout": {
+        "order": 3,
+        "span": 24
+      },
+      "properties": {
+        "title": "单据操作审计",
+        "resourceType": "/clearLedger/salesOrder",
+        "pageSize": 20,
+        "unauthorizedBehavior": "hide"
       }
     }
   ],

@@ -1,0 +1,31 @@
+{
+  "key": "TB-ledger-daily",
+  "entity": "/clearLedger/inventoryLedger",
+  "mode": "time-bucket",
+  "fields": [
+    "id",
+    "createdAt"
+  ],
+  "bucket": {
+    "field": "createdAt",
+    "interval": "day",
+    "maxBuckets": 31,
+    "maxPoints": 31
+  },
+  "metrics": [
+    {
+      "key": "id",
+      "operation": "count"
+    }
+  ],
+  "timeWindow": {
+    "field": "createdAt",
+    "defaultHours": 168,
+    "maxHours": 744,
+    "bounds": "[from,to)",
+    "timezone": "UTC"
+  },
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

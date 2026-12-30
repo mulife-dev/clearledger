@@ -38,6 +38,18 @@ func toStringVal(raw any) string {
 	return t
 }
 
+func failBusiness(output map[string]any, code, message string, details map[string]any) error {
+	errObj := map[string]any{
+		"businessCode": code,
+		"message":      message,
+	}
+	if len(details) > 0 {
+		errObj["details"] = details
+	}
+	output["error"] = errObj
+	return nil
+}
+
 func toInt64Val(raw any) (int64, error) {
 	switch v := raw.(type) {
 	case nil:

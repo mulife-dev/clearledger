@@ -4,7 +4,7 @@
   "showName": "期初库存明细",
   "icon": "",
   "pkgPath": "/clearLedger",
-  "description": "期初建账 SKU 明细行（每批 <= 15 行）。",
+  "description": "期初建账 SKU 明细行（每批 <= 50 行）。",
   "fields": [
     {
       "name": "id",

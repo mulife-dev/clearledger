@@ -27,5 +27,28 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "costStatus",
+      "parameter": "costStatus",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "bizDate",
+      "parameter": "bizDate",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "refCode",
+      "parameter": "refCode",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

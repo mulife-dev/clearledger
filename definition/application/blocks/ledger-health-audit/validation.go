@@ -31,11 +31,13 @@ func toInt64Val(raw any) int64 {
 	}
 }
 
-func countHealthAnomalies(balances, batches, afterSales []map[string]any) (negDebt, pendingCost, openBatches, pendingAS int) {
-	for _, b := range balances {
+func countHealthAnomalies(negBalances, pendingBalances, batches, afterSales []map[string]any) (negDebt, pendingCost, openBatches, pendingAS int) {
+	for _, b := range negBalances {
 		if toInt64Val(b["negativeDebtQty"]) > 0 {
 			negDebt++
 		}
+	}
+	for _, b := range pendingBalances {
 		if toStringVal(b["costStatus"]) == "pending" {
 			pendingCost++
 		}
@@ -48,7 +50,7 @@ func countHealthAnomalies(balances, batches, afterSales []map[string]any) (negDe
 	}
 	for _, as := range afterSales {
 		gs := toStringVal(as["goodsStatus"])
-		if gs == "requested" || gs == "awaiting_return" || gs == "in_transit" {
+		if gs == "requested" || gs == "awaiting_return" {
 			pendingAS++
 		}
 	}

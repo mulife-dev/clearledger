@@ -23,5 +23,21 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "isDefault",
+      "parameter": "isDefault",
+      "operator": "eq",
+      "kind": "boolean",
+      "required": false
+    }
   ]
 }

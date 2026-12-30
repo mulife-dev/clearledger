@@ -7,15 +7,15 @@
   "entityCount": 31,
   "fieldCount": 483,
   "pageCount": 59,
-  "dataSourceCount": 73,
+  "dataSourceCount": 75,
   "entityActionCount": 33,
   "appActionCount": 1,
   "functionBlockCount": 12,
   "sourceReady": true,
   "liveValidation": "not-run",
   "limitations": [
-    "offline validation and Go block simulation are not database or Live magicPlatform acceptance",
-    "strict P-01..P-15 JSON contract used; MP-02..MP-08 JSON fields deferred until verified from magicBase/magicRunner source",
+    "offline validation, magicRunner@59cce0d3 import/build verification, and Go block simulation are not real PostgreSQL or Live magicPlatform acceptance",
+    "aligned with magicRunner@59cce0d3 and magicBase@2e4ed44 MP-02..MP-08 contracts (budgetTier batch, fileRefs, inlineEdit, action serviceExpose, conditional checks, observation usage scene)",
     "single model app Phase 1 baseline; field-level cost isolation requires dual-app split or BFF"
   ]
 }

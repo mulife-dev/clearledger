@@ -402,6 +402,10 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:patch-unit-price",
+        "enabled": true
       }
     ]
   },
@@ -447,6 +451,17 @@
         "field": "receivedQty",
         "operator": "lte",
         "otherField": "orderedQty"
+      },
+      {
+        "key": "confirmed-price-required",
+        "field": "unitPriceCents",
+        "operator": "notNull",
+        "when": {
+          "field": "costStatus",
+          "in": [
+            "confirmed"
+          ]
+        }
       }
     ],
     "actions": [

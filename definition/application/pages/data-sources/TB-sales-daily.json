@@ -1,0 +1,37 @@
+{
+  "key": "TB-sales-daily",
+  "entity": "/clearLedger/salesOrder",
+  "mode": "time-bucket",
+  "fields": [
+    "id",
+    "createdAt",
+    "grossAmountCents"
+  ],
+  "bucket": {
+    "field": "createdAt",
+    "interval": "day",
+    "maxBuckets": 31,
+    "maxPoints": 62
+  },
+  "metrics": [
+    {
+      "key": "id",
+      "operation": "count"
+    },
+    {
+      "key": "grossAmountCents",
+      "operation": "sum",
+      "field": "grossAmountCents"
+    }
+  ],
+  "timeWindow": {
+    "field": "createdAt",
+    "defaultHours": 168,
+    "maxHours": 744,
+    "bounds": "[from,to)",
+    "timezone": "UTC"
+  },
+  "authorization": "validated-tenant-and-instance-and-entity-permissions",
+  "instanceScope": "current-installation",
+  "pagination": null
+}

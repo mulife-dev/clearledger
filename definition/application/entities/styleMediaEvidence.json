@@ -4,7 +4,7 @@
   "showName": "款图与媒体证据",
   "icon": "",
   "pkgPath": "/clearLedger",
-  "description": "存储 magicFile 返回的不可变 URI 与 SHA-256（MP-03 升级位：后续可切换受管文件引用控件）。",
+  "description": "存储 magicFile 受管 bound_ 文件引用与 SHA-256 摘要，禁止外部 URL。",
   "fields": [
     {
       "name": "id",
@@ -123,8 +123,8 @@
     },
     {
       "name": "storageUri",
-      "showName": "文件 URI",
-      "description": "MP-03 upgrade hook: managed magicFile ref",
+      "showName": "受管文件引用",
+      "description": "magicFile 受管 bound_ 文件引用",
       "type": {
         "name": "string",
         "pkgPath": "",
@@ -383,6 +383,17 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "fileRefs": [
+      {
+        "field": "storageUri",
+        "maxBytes": 10485760,
+        "allowedContentTypes": [
+          "image/jpeg",
+          "image/png",
+          "image/webp"
+        ]
+      }
+    ],
     "references": [
       {
         "field": "spuId",

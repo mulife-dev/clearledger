@@ -23,5 +23,35 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "category",
+      "parameter": "category",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "season",
+      "parameter": "season",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "name",
+      "parameter": "name",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

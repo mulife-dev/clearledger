@@ -30,5 +30,28 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "costStatus",
+      "parameter": "costStatus",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "binCode",
+      "parameter": "binCode",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

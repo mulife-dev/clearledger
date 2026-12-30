@@ -27,5 +27,35 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "partyType",
+      "parameter": "partyType",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "priceTier",
+      "parameter": "priceTier",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "name",
+      "parameter": "name",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

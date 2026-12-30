@@ -81,26 +81,46 @@ func compareIDLess(a, b string) bool {
 	return a < b
 }
 
-func allocateHeaderDiscount(subtotals []int64, ids []string, discount int64) ([]int64, error) {
+func failBusiness(output map[string]any, code, message string, details map[string]any) error {
+	errObj := map[string]any{
+		"businessCode": code,
+		"message":      message,
+	}
+	if len(details) > 0 {
+		errObj["details"] = details
+	}
+	output["error"] = errObj
+	return nil
+}
+
+func appendUnique(dst []string, seen map[string]bool, val string) []string {
+	if val == "" || seen[val] {
+		return dst
+	}
+	seen[val] = true
+	return append(dst, val)
+}
+
+func allocateHeaderDiscount(subtotals []int64, ids []string, discount int64) ([]int64, string, string) {
 	if discount < 0 {
-		return nil, fmt.Errorf("ERR_INVALID_INPUT: 整单优惠不能为负数")
+		return nil, "ERR_INVALID_INPUT", "整单优惠不能为负数"
 	}
 	var sum int64
 	for _, s := range subtotals {
 		if s < 0 {
-			return nil, fmt.Errorf("ERR_INVALID_INPUT: 明细小计不能为负数")
+			return nil, "ERR_INVALID_INPUT", "明细小计不能为负数"
 		}
 		sum += s
 	}
 	out := make([]int64, len(subtotals))
 	if sum == 0 {
 		if discount != 0 {
-			return nil, fmt.Errorf("ERR_INVALID_INPUT: 零金额订单（如全赠品）不允许设置非零整单优惠")
+			return nil, "ERR_INVALID_INPUT", "零金额订单（如全赠品）不允许设置非零整单优惠"
 		}
-		return out, nil
+		return out, "", ""
 	}
 	if discount > sum {
-		return nil, fmt.Errorf("ERR_INVALID_INPUT: 整单优惠 %d 超过明细合计 %d", discount, sum)
+		return nil, "ERR_INVALID_INPUT", fmt.Sprintf("整单优惠 %d 超过明细合计 %d", discount, sum)
 	}
 	var allocated int64
 	bestIdx := 0
@@ -114,5 +134,5 @@ func allocateHeaderDiscount(subtotals []int64, ids []string, discount int64) ([]
 	}
 	remainder := discount - allocated
 	out[bestIdx] += remainder
-	return out, nil
+	return out, "", ""
 }

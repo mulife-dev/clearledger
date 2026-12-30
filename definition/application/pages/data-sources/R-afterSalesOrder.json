@@ -29,5 +29,35 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "afterSalesType",
+      "parameter": "afterSalesType",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "goodsStatus",
+      "parameter": "goodsStatus",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "financeStatus",
+      "parameter": "financeStatus",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "bizDate",
+      "parameter": "bizDate",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

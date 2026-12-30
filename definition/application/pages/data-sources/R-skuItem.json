@@ -26,5 +26,42 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "sizeSystem",
+      "parameter": "sizeSystem",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "supplierSupplyStatus",
+      "parameter": "supplierSupplyStatus",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "colorName",
+      "parameter": "colorName",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "barcode",
+      "parameter": "barcode",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

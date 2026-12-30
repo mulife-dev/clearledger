@@ -7,6 +7,8 @@
     "onHandGood",
     "availableQty",
     "negativeDebtQty",
+    "defectiveQty",
+    "purchaseInTransit",
     "status"
   ],
   "metrics": [
@@ -28,6 +30,16 @@
       "key": "negativeDebtSum",
       "operation": "sum",
       "field": "negativeDebtQty"
+    },
+    {
+      "key": "defectiveSum",
+      "operation": "sum",
+      "field": "defectiveQty"
+    },
+    {
+      "key": "inTransitSum",
+      "operation": "sum",
+      "field": "purchaseInTransit"
     }
   ],
   "authorization": "validated-tenant-and-instance-and-entity-permissions",

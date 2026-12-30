@@ -157,8 +157,8 @@
     },
     {
       "name": "storageUri",
-      "showName": "文件 URI",
-      "description": "MP-03 upgrade hook: managed magicFile ref",
+      "showName": "受管文件引用",
+      "description": "magicFile 受管 bound_ 文件引用",
       "type": "string",
       "required": true,
       "readonly": false,

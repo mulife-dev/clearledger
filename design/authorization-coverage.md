@@ -11,4 +11,7 @@
 | `finance-auditor` | 财务 | `usage` | `account` | 读写 + 收付核销/红冲/后补进价/售后结单/健康巡检 |
 | `readonly-auditor` | 只读审计员 | `usage` | `account` | `application-viewer`（无动作） |
 | `terminal-ingestor` | 终端采集接入 | `usage` | `endpoint` | `application-data-read` + `application-data-write` + `portal-service-invoker`（**零动作权**） |
-| `observation-ops` | 运行观察员 | `operations` | `account` | 日志/计数/待办只读观察权 |
+| `observation-ops` | 运行观察员 | `usage` | `account` | 日志/计数/待办只读观察权 |
+
+## 内建权限收敛规则
+- `authorization.permissions` 与页面挂载的内建只读观察块（`instance-todos` ↔ `builtin-todos.read`、`record-audit-log` ↔ `builtin-operation-logs.read`、`instance-counters` ↔ `builtin-counters.read`）保持双向严格一致，全部模板 `scene` 统一为 `"usage"`，并配置 `unauthorizedBehavior`（概览页 `"placeholder"`，详情页审计块 `"hide"`）。

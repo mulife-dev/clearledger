@@ -23,5 +23,21 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "bizDate",
+      "parameter": "bizDate",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

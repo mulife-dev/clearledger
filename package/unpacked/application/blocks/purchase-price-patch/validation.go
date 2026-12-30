@@ -85,9 +85,21 @@ func roundHalfUpDiv(num, den int64) int64 {
 	return -(((-num) + den/2) / den)
 }
 
-func isPeriodLocked(periods []map[string]any, storeID, bizDate string) error {
+func failBusiness(output map[string]any, code, message string, details map[string]any) error {
+	errObj := map[string]any{
+		"businessCode": code,
+		"message":      message,
+	}
+	if len(details) > 0 {
+		errObj["details"] = details
+	}
+	output["error"] = errObj
+	return nil
+}
+
+func isPeriodLocked(periods []map[string]any, storeID, bizDate string) (string, string) {
 	if bizDate == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少业务日期 bizDate")
+		return "ERR_INVALID_INPUT", "缺少业务日期 bizDate"
 	}
 	for _, p := range periods {
 		if extractRefID(p["storeId"]) != storeID {
@@ -98,8 +110,8 @@ func isPeriodLocked(periods []map[string]any, storeID, bizDate string) error {
 		}
 		lockBefore := toStringVal(p["lockBeforeDate"])
 		if lockBefore != "" && bizDate <= lockBefore {
-			return fmt.Errorf("ERR_PERIOD_LOCKED: 业务日期 %s 早于或等于锁账日 %s", bizDate, lockBefore)
+			return "ERR_PERIOD_LOCKED", fmt.Sprintf("业务日期 %s 早于或等于锁账日 %s", bizDate, lockBefore)
 		}
 	}
-	return nil
+	return "", ""
 }

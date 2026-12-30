@@ -59,21 +59,101 @@
             "label": "换货抵扣",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
           },
           {
             "field": "refundDueCents",
             "label": "应退净额",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
           },
           {
             "field": "refundPaidCents",
             "label": "实退金额",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "asNo",
+            "copyable": true
+          },
+          {
+            "field": "afterSalesType",
+            "display": "tag",
+            "valueMap": {
+              "cancel_unshipped": {
+                "label": "未发取消",
+                "tone": "default"
+              },
+              "return_goods": {
+                "label": "退货退款",
+                "tone": "warning"
+              },
+              "exchange": {
+                "label": "换货",
+                "tone": "primary"
+              },
+              "refund_only_allowance": {
+                "label": "仅退款补贴",
+                "tone": "danger"
+              }
+            }
+          },
+          {
+            "field": "goodsStatus",
+            "display": "tag",
+            "valueMap": {
+              "requested": {
+                "label": "已申请",
+                "tone": "default"
+              },
+              "awaiting_return": {
+                "label": "待寄回",
+                "tone": "warning"
+              },
+              "inspected": {
+                "label": "已验货",
+                "tone": "primary"
+              },
+              "not_required": {
+                "label": "无需退货",
+                "tone": "default"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "financeStatus",
+            "display": "tag",
+            "valueMap": {
+              "unsettled": {
+                "label": "未结算",
+                "tone": "warning"
+              },
+              "partial_settled": {
+                "label": "部分结算",
+                "tone": "primary"
+              },
+              "settled": {
+                "label": "已结清",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "requireReceiveFirst",
+            "booleanLabels": {
+              "true": "是",
+              "false": "否"
+            }
           }
         ]
       }
@@ -104,7 +184,25 @@
             "from": "routeRecord",
             "path": "id"
           }
-        ]
+        ],
+        "inlineEdit": {
+          "enabled": true,
+          "fields": [
+            "lineKey",
+            "direction",
+            "originSalesLineId",
+            "skuId",
+            "qty",
+            "unitRefundCents",
+            "inspectCondition"
+          ],
+          "parentStateField": "goodsStatus",
+          "editableParentStates": [
+            "requested",
+            "awaiting_return"
+          ],
+          "allowCreate": true
+        }
       },
       "presentation": {
         "fields": [
@@ -113,16 +211,81 @@
             "label": "退换单价",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
           },
           {
             "field": "lineRefundCents",
             "label": "行退换额",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "direction",
+            "display": "tag",
+            "valueMap": {
+              "in_receipt": {
+                "label": "收款",
+                "tone": "success"
+              },
+              "out_payment": {
+                "label": "付款",
+                "tone": "warning"
+              },
+              "refund_out": {
+                "label": "退客户款",
+                "tone": "danger"
+              },
+              "refund_in": {
+                "label": "供应商退款",
+                "tone": "primary"
+              },
+              "return_in": {
+                "label": "退货入",
+                "tone": "warning"
+              },
+              "exchange_out": {
+                "label": "换货出",
+                "tone": "primary"
+              }
+            }
+          },
+          {
+            "field": "inspectCondition",
+            "display": "tag",
+            "valueMap": {
+              "pending": {
+                "label": "待验",
+                "tone": "warning"
+              },
+              "good": {
+                "label": "完好良品",
+                "tone": "success"
+              },
+              "defective": {
+                "label": "残次",
+                "tone": "danger"
+              }
+            }
           }
         ]
+      }
+    },
+    {
+      "key": "as-detail-audit-log",
+      "type": "record-audit-log",
+      "dataSources": [],
+      "layout": {
+        "order": 3,
+        "span": 24
+      },
+      "properties": {
+        "title": "单据操作审计",
+        "resourceType": "/clearLedger/afterSalesOrder",
+        "pageSize": 20,
+        "unauthorizedBehavior": "hide"
       }
     }
   ],

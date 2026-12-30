@@ -8,6 +8,7 @@
     "purchaseOrderId",
     "lineMode",
     "skuId",
+    "description",
     "orderedQty",
     "receivedQty",
     "unitPriceCents",
@@ -26,6 +27,22 @@
     {
       "field": "id",
       "direction": "asc"
+    }
+  ],
+  "filters": [
+    {
+      "field": "lineMode",
+      "parameter": "lineMode",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "costStatus",
+      "parameter": "costStatus",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
     }
   ]
 }

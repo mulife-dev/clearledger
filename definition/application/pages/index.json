@@ -4,6 +4,7 @@
   "applicationUuid": "e10e8d692c20550a834df580a78f641f",
   "modelRevision": 1,
   "defaultPage": "overview",
+  "timezone": "Asia/Shanghai",
   "navigationMode": "tree",
   "navigation": [
     {
@@ -316,6 +317,14 @@
     {
       "key": "A-purchases",
       "path": "data-sources/A-purchases.json"
+    },
+    {
+      "key": "TB-ledger-daily",
+      "path": "data-sources/TB-ledger-daily.json"
+    },
+    {
+      "key": "TB-sales-daily",
+      "path": "data-sources/TB-sales-daily.json"
     },
     {
       "key": "G-sales-status",

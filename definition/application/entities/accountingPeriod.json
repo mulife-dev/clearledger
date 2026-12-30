@@ -329,6 +329,14 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:lock",
+        "enabled": true
+      },
+      {
+        "key": "action:unlock",
+        "enabled": true
       }
     ]
   },

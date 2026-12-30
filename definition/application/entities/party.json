@@ -533,6 +533,14 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:disable",
+        "enabled": true
+      },
+      {
+        "key": "action:enable",
+        "enabled": true
       }
     ]
   },

@@ -31,8 +31,121 @@
           "isDefault",
           "status"
         ],
+        "filters": [
+          "status",
+          "isDefault"
+        ],
         "createPage": "binding-form",
         "editorPage": "binding-form"
+      },
+      "presentation": {
+        "fields": [
+          {
+            "field": "isDefault",
+            "booleanLabels": {
+              "true": "是",
+              "false": "否"
+            }
+          },
+          {
+            "field": "status",
+            "display": "tag",
+            "valueMap": {
+              "active": {
+                "label": "启用",
+                "tone": "success"
+              },
+              "disabled": {
+                "label": "停用",
+                "tone": "danger"
+              },
+              "archived": {
+                "label": "已归档",
+                "tone": "default"
+              },
+              "open": {
+                "label": "开放",
+                "tone": "primary"
+              },
+              "locked": {
+                "label": "已锁账",
+                "tone": "danger"
+              },
+              "temp": {
+                "label": "临时待核",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已确认",
+                "tone": "success"
+              },
+              "draft": {
+                "label": "草稿",
+                "tone": "default"
+              },
+              "parked": {
+                "label": "挂单",
+                "tone": "warning"
+              },
+              "partial": {
+                "label": "部分分款",
+                "tone": "warning"
+              },
+              "partial_shipped": {
+                "label": "部分发货",
+                "tone": "warning"
+              },
+              "shipped": {
+                "label": "已发货",
+                "tone": "primary"
+              },
+              "completed": {
+                "label": "已完结",
+                "tone": "success"
+              },
+              "committed": {
+                "label": "已过账",
+                "tone": "success"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              },
+              "cancelled": {
+                "label": "已取消",
+                "tone": "default"
+              },
+              "picking": {
+                "label": "待打包",
+                "tone": "default"
+              },
+              "packed": {
+                "label": "已打包",
+                "tone": "warning"
+              },
+              "dispatched": {
+                "label": "已出库",
+                "tone": "primary"
+              },
+              "signed": {
+                "label": "已签收",
+                "tone": "success"
+              },
+              "reversed": {
+                "label": "已红冲",
+                "tone": "danger"
+              },
+              "normal": {
+                "label": "正常",
+                "tone": "success"
+              },
+              "negative_debt": {
+                "label": "负库存欠货",
+                "tone": "danger"
+              }
+            }
+          }
+        ]
       }
     }
   ],

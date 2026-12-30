@@ -5,6 +5,7 @@
   "fields": [
     "id",
     "skuCode",
+    "spuId",
     "colorName",
     "sizeRaw"
   ],

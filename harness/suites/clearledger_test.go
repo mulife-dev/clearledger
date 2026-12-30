@@ -5,6 +5,8 @@ package suites
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -533,13 +535,26 @@ func Test12_InventoryMatrixAndLedgerHealthAuditWithin16KiB(t *testing.T) {
 func Test13_BatchLimitExceededRejected(t *testing.T) {
 	rt := mustRuntime(t)
 	seedBase(t, rt, false, "")
-	rt.Seed("openingStockBatch", map[string]any{"id": "1001", "batchNo": "OB-BIG", "storeId": "101", "warehouseId": "201", "bizDate": "2026-12-24", "status": "draft"})
-	for i := 1; i <= 16; i++ {
+	rt.Seed("openingStockBatch", map[string]any{"id": "1001", "batchNo": "OB-50", "storeId": "101", "warehouseId": "201", "bizDate": "2026-12-24", "status": "draft"})
+	for i := 1; i <= 50; i++ {
 		rt.Seed("openingStockLine", map[string]any{"batchId": "1001", "skuId": "401", "binCode": "DEFAULT", "qty": int64(1)})
 	}
-	_, err := rt.ExecuteAction(context.Background(), "", "/clearLedger/openingStockBatch", "1001", "commit", nil, openingcommit.Handle, "committed", "status")
-	if err == nil || !strings.Contains(err.Error(), "ERR_BATCH_LIMIT_EXCEEDED") {
-		t.Fatalf("expected ERR_BATCH_LIMIT_EXCEEDED, got %v", err)
+	if _, err := rt.ExecuteAction(context.Background(), "op-ob-50", "/clearLedger/openingStockBatch", "1001", "commit", nil, openingcommit.Handle, "committed", "status"); err != nil {
+		t.Fatalf("expected 50-line opening batch to succeed under batch budget, got: %v", err)
+	}
+	bals := rt.List("inventoryBalance")
+	if len(bals) != 1 || mustInt64(t, bals[0], "onHandGood") != 50 {
+		t.Fatalf("expected onHandGood=50 after 50-line batch, got %+v", bals)
+	}
+
+	rt.Seed("openingStockBatch", map[string]any{"id": "1002", "batchNo": "OB-51", "storeId": "101", "warehouseId": "201", "bizDate": "2026-12-24", "status": "draft"})
+	for i := 1; i <= 51; i++ {
+		rt.Seed("openingStockLine", map[string]any{"batchId": "1002", "skuId": "401", "binCode": "DEFAULT", "qty": int64(1)})
+	}
+	_, err := rt.ExecuteAction(context.Background(), "", "/clearLedger/openingStockBatch", "1002", "commit", nil, openingcommit.Handle, "committed", "status")
+	var bErr *engine.BusinessError
+	if !errors.As(err, &bErr) || bErr.BusinessCode != "ERR_BATCH_LIMIT_EXCEEDED" {
+		t.Fatalf("expected BusinessError ERR_BATCH_LIMIT_EXCEEDED, got %T (%v)", err, err)
 	}
 }
 
@@ -718,5 +733,61 @@ func Test19_SkuChangeBarcodeDirectAction(t *testing.T) {
 	_, err = rt.ExecuteAction(context.Background(), "", "/clearLedger/skuItem", "404", "change-barcode", map[string]any{"barcode": "00777666"}, skuchangebarcode.Handle, "", "")
 	if err == nil || !strings.Contains(err.Error(), "ERR_INVALID_STATE") {
 		t.Fatalf("expected ERR_INVALID_STATE on archived SKU, got %v", err)
+	}
+}
+
+func Test20_MP02FilteredQueriesBeyond100RowsAndMP05StructuredError(t *testing.T) {
+	rt := mustRuntime(t)
+	seedBase(t, rt, false, "")
+	// Seed 150 unrelated inventoryBalance rows & 150 unrelated salesLine rows before target rows.
+	for i := 1; i <= 150; i++ {
+		noiseSKU := fmt.Sprintf("9%03d", i)
+		rt.Seed("inventoryBalance", map[string]any{
+			"id": fmt.Sprintf("80%03d", i), "balanceKey": "201|" + noiseSKU + "|DEFAULT",
+			"warehouseId": "201", "skuId": noiseSKU, "binCode": "DEFAULT",
+			"onHandGood": int64(50), "reservedQty": int64(0), "availableQty": int64(50),
+			"pendingShipQty": int64(0), "purchaseInTransit": int64(0), "transferInTransit": int64(0),
+			"returnPendingInspect": int64(0), "defectiveQty": int64(0), "borrowedInQty": int64(0),
+			"lentOutQty": int64(0), "negativeDebtQty": int64(0), "movingAvgCostCents": int64(5000),
+			"costStatus": "confirmed", "status": "normal",
+		})
+		rt.Seed("salesLine", map[string]any{
+			"id": fmt.Sprintf("90%03d", i), "salesOrderId": "3999", "skuId": noiseSKU,
+			"qty": int64(1), "dealPriceCents": int64(10000),
+		})
+	}
+	seedStock(rt, "99001", "401", 10, 8000)
+	seedStock(rt, "99002", "402", 10, 8000)
+	rt.Seed("salesOrder", map[string]any{"id": "3001", "soNo": "SO-MP02", "storeId": "101", "warehouseId": "201", "customerId": "502", "bizDate": "2026-12-24", "status": "draft"})
+	rt.Seed("salesLine", map[string]any{"id": "99101", "salesOrderId": "3001", "skuId": "401", "qty": int64(2), "dealPriceCents": int64(20000)})
+	rt.Seed("salesLine", map[string]any{"id": "99102", "salesOrderId": "3001", "skuId": "402", "qty": int64(3), "dealPriceCents": int64(15000)})
+
+	rcpt, err := rt.ExecuteAction(context.Background(), "op-mp02-ok", "/clearLedger/salesOrder", "3001", "confirm", nil, salesreserverel.Handle, "confirmed", "status")
+	if err != nil {
+		t.Fatalf("MP-02 filtered confirm failed beyond 100 rows: %v", err)
+	}
+	if mustInt64(t, rcpt.Result, "lineCount") != 2 {
+		t.Fatalf("expected 2 target lines processed, got %+v", rcpt.Result)
+	}
+	b1, _ := rt.Get("inventoryBalance", "99001")
+	b2, _ := rt.Get("inventoryBalance", "99002")
+	if mustInt64(t, b1, "reservedQty") != 2 || mustInt64(t, b2, "reservedQty") != 3 {
+		t.Fatalf("target balances not updated cleanly: b1=%+v b2=%+v", b1, b2)
+	}
+	noiseBal, _ := rt.Get("inventoryBalance", "80001")
+	if mustInt64(t, noiseBal, "version") != 1 || mustInt64(t, noiseBal, "reservedQty") != 0 {
+		t.Fatalf("unrelated noise balance mutated: %+v", noiseBal)
+	}
+
+	// Verify structured BusinessError with details on negative stock block.
+	rt.Seed("salesOrder", map[string]any{"id": "3002", "soNo": "SO-MP05-ERR", "storeId": "101", "warehouseId": "201", "customerId": "502", "bizDate": "2026-12-24", "status": "draft"})
+	rt.Seed("salesLine", map[string]any{"id": "99103", "salesOrderId": "3002", "skuId": "401", "qty": int64(99), "dealPriceCents": int64(20000)})
+	_, err = rt.ExecuteAction(context.Background(), "", "/clearLedger/salesOrder", "3002", "confirm", nil, salesreserverel.Handle, "confirmed", "status")
+	var bErr *engine.BusinessError
+	if !errors.As(err, &bErr) {
+		t.Fatalf("expected *engine.BusinessError, got %T (%v)", err, err)
+	}
+	if bErr.BusinessCode != "ERR_NEGATIVE_STOCK_BLOCKED" || bErr.Details["skuId"] != "401" {
+		t.Fatalf("unexpected structured business error: %+v", bErr)
 	}
 }

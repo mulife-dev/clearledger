@@ -353,6 +353,15 @@ def make_entity(
     caps: dict[str, Any] | None = None,
     write_rules: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    wr = write_rules or {"apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version"}
+    expose = json.loads(json.dumps(caps or make_caps()))
+    if expose.get("enabled"):
+        existing_keys = {c["key"] for c in expose.get("capabilities", [])}
+        for act in wr.get("actions", []):
+            akey = f"action:{act['key']}"
+            if akey not in existing_keys:
+                expose["capabilities"].append({"key": akey, "enabled": True})
+                existing_keys.add(akey)
     return {
         "id": 0,
         "name": name,
@@ -364,11 +373,11 @@ def make_entity(
         "uniqueConstraints": unique or [],
         "indexes": indexes or [],
         "blockInfo": blocks or [],
-        "serviceExpose": caps or make_caps(),
+        "serviceExpose": expose,
         "version": BUSINESS_VERSION,
         "createTime": 0,
         "updateTime": 0,
-        "writeRules": write_rules or {"apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version"},
+        "writeRules": wr,
     }
 
 
@@ -380,7 +389,14 @@ def audit_rule(*, include_update: bool = True) -> dict[str, str]:
     return r
 
 
-def script_eff(script_key: str, reads: list[str], writes: list[dict[str, Any]], timeout_ms: int = 1000) -> dict[str, Any]:
+def script_eff(
+    script_key: str,
+    reads: list[str],
+    writes: list[dict[str, Any]],
+    timeout_ms: int | None = None,
+    *,
+    budget_tier: str = "default",
+) -> dict[str, Any]:
     targets = []
     for w in writes:
         t: dict[str, Any] = {
@@ -392,13 +408,21 @@ def script_eff(script_key: str, reads: list[str], writes: list[dict[str, Any]], 
         if w.get("actions"):
             t["actions"] = w["actions"]
         targets.append(t)
-    return {
+    eff: dict[str, Any] = {
         "apiVersion": "magic.script-action-effect/v1",
         "scriptKey": script_key,
         "allowedReadEntities": [f"{PKG_PATH}/{r}" if not r.startswith("/") else r for r in reads],
         "writeTargets": targets,
-        "timeoutMs": timeout_ms,
     }
+    if budget_tier == "batch":
+        eff["budgetTier"] = "batch"
+        eff["timeoutMs"] = timeout_ms if timeout_ms is not None else 3000
+        eff["maxReadQueries"] = 32
+        eff["maxReadPageSize"] = 200
+        eff["maxMutations"] = 200
+    else:
+        eff["timeoutMs"] = timeout_ms if timeout_ms is not None else 1000
+    return eff
 
 
 def build_entities() -> list[dict[str, Any]]:
@@ -676,14 +700,14 @@ def build_entities() -> list[dict[str, Any]]:
 
     # 9. styleMediaEvidence
     entities.append(make_entity(
-        "styleMediaEvidence", "款图与媒体证据", "存储 magicFile 返回的不可变 URI 与 SHA-256（MP-03 升级位：后续可切换受管文件引用控件）。",
+        "styleMediaEvidence", "款图与媒体证据", "存储 magicFile 受管 bound_ 文件引用与 SHA-256 摘要，禁止外部 URL。",
         [
             id_field(),
             field_def("evidenceKey", "证据键", "string", constraint="req,max=64"),
             ref_field("spuId", "款式", "spuStyle", required=True),
             ref_field("skuId", "SKU", "skuItem"),
             field_def("mediaType", "证据类型", "string", constraint="req,max=32,in=physical:catalog:chat_crop:detail:match"),
-            field_def("storageUri", "文件 URI", "string", constraint="req,max=512", description="MP-03 upgrade hook: managed magicFile ref"),
+            field_def("storageUri", "受管文件引用", "string", constraint="req,max=512", description="magicFile 受管 bound_ 文件引用"),
             field_def("sha256", "内容摘要", "string", constraint="req,max=80"),
             field_def("isCover", "主图", "boolean"),
             field_def("sourceRef", "来源引用", "string", is_ptr=True, constraint="max=128", lite=False),
@@ -697,6 +721,9 @@ def build_entities() -> list[dict[str, Any]]:
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
             "immutable": ["evidenceKey", "sha256"], "audit": audit_rule(),
+            "fileRefs": [
+                {"field": "storageUri", "maxBytes": 10485760, "allowedContentTypes": ["image/jpeg", "image/png", "image/webp"]},
+            ],
             "references": [
                 {"field": "spuId", "targetField": "status", "allowed": ["active"]},
                 {"field": "skuId", "targetField": "status", "allowed": ["active"]},
@@ -952,6 +979,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
                 {"key": "cancel", "from": "draft", "to": "cancelled", "showName": "作废草稿", "description": "作废未过账期初草稿", "tone": "danger", "priority": 20},
@@ -961,7 +989,7 @@ def build_entities() -> list[dict[str, Any]]:
 
     # 17. openingStockLine
     entities.append(make_entity(
-        "openingStockLine", "期初库存明细", "期初建账 SKU 明细行（每批 <= 15 行）。",
+        "openingStockLine", "期初库存明细", "期初建账 SKU 明细行（每批 <= 50 行）。",
         [
             id_field(),
             field_def("lineKey", "明细键", "string", constraint="req,max=64"),
@@ -1046,6 +1074,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
                             {"entity": "party", "operations": ["adjust"], "fields": ["apBalanceCents"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
                 {"key": "close", "from": "confirmed", "to": "closed", "timeField": "closedAt", "subjectField": "closedBy", "showName": "手动结单", "description": "完结采购订单", "tone": "default", "priority": 60},
@@ -1083,6 +1112,7 @@ def build_entities() -> list[dict[str, Any]]:
             ],
             "checks": [
                 {"key": "received-lte-ordered", "field": "receivedQty", "operator": "lte", "otherField": "orderedQty"},
+                {"key": "confirmed-price-required", "field": "unitPriceCents", "operator": "notNull", "when": {"field": "costStatus", "in": ["confirmed"]}},
             ],
             "actions": [
                 {
@@ -1166,6 +1196,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "skuCostLedger", "operations": ["insert"], "fields": ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
                 {
@@ -1183,6 +1214,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "skuCostLedger", "operations": ["insert"], "fields": ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
             ],
@@ -1314,6 +1346,7 @@ def build_entities() -> list[dict[str, Any]]:
                         "salesOrder.previewQuote",
                         ["salesLine", "party", "storePolicy", "priceBook", "partyPriceMemory", "inventoryBalance"],
                         [],
+                        budget_tier="batch",
                     ),
                 },
                 {"key": "park", "from": "draft", "to": "parked", "showName": "挂单", "description": "挂起草稿（不占库存）", "tone": "default", "priority": 50},
@@ -1333,6 +1366,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
                 {"key": "mark-partial-shipped", "from": "confirmed", "to": "partial_shipped", "showName": "标记部分发货", "description": "由出库发货动作级联标记为部分发货", "tone": "default", "priority": 65},
@@ -1355,6 +1389,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
             ],
@@ -1455,6 +1490,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                             {"entity": "printSnapshot", "operations": ["insert"], "fields": ["snapshotNo", "refType", "refCode", "templateType", "payloadText"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
                 {"key": "sign", "from": "dispatched", "to": "signed", "timeField": "signedAt", "subjectField": "signedBy", "showName": "确认签收", "description": "标记客户签收", "tone": "primary", "priority": 80},
@@ -1560,6 +1596,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "inventoryLedger", "operations": ["insert"], "fields": ["ledgerNo", "warehouseId", "skuId", "binCode", "bucket", "deltaQty", "balanceBefore", "balanceAfter", "refType", "refCode", "unitCostCents", "bizDate"]},
                             {"entity": "warehouse", "operations": ["adjust"], "fields": ["ledgerSeq"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
                 {"key": "close", "fromStates": ["inspected", "not_required"], "to": "closed", "timeField": "closedAt", "subjectField": "closedBy", "showName": "完结售后", "description": "关闭售后单", "tone": "default", "priority": 50},
@@ -1615,7 +1652,7 @@ def build_entities() -> list[dict[str, Any]]:
             field_def("amountCents", "凭证金额(分)", "int64", constraint="min=0"),
             field_def("unallocatedCents", "未分配额(分)", "int64"),
             field_def("bizDate", "业务日期", "string", constraint="req,max=10"),
-            field_def("evidenceUri", "人工凭证图 URI", "string", is_ptr=True, constraint="max=512", lite=False),
+            field_def("evidenceUri", "受管凭证文件引用", "string", is_ptr=True, constraint="max=512", lite=False, description="magicFile 受管 bound_ 文件引用（支持图片与 PDF）"),
             field_def("externalPayRef", "外部支付流水号(预留 PAY-04)", "string", is_ptr=True, constraint="max=128", lite=False),
             field_def("status", "状态", "string", constraint="req,max=32,in=draft:confirmed:reversed"),
             *action_audit_fields([("confirmedAt", "确认时间", "confirmedBy", "确认人"), ("reversedAt", "红冲时间", "reversedBy", "红冲人")]),
@@ -1628,6 +1665,9 @@ def build_entities() -> list[dict[str, Any]]:
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
             "immutable": ["voucherNo"], "calendarDates": ["bizDate"], "audit": audit_rule(),
+            "fileRefs": [
+                {"field": "evidenceUri", "maxBytes": 10485760, "allowedContentTypes": ["image/jpeg", "image/png", "image/webp", "application/pdf"]},
+            ],
             "references": [
                 {"field": "storeId", "targetField": "status", "allowed": ["active"]},
                 {"field": "partyId", "targetField": "status", "allowed": ["active"]},
@@ -1656,6 +1696,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents", "apBalanceCents"]},
                             {"entity": "paymentVoucher", "operations": ["update"], "fields": ["unallocatedCents"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
                 {
@@ -1674,6 +1715,7 @@ def build_entities() -> list[dict[str, Any]]:
                             {"entity": "afterSalesOrder", "operations": ["update"], "fields": ["refundPaidCents", "financeStatus"]},
                             {"entity": "party", "operations": ["adjust"], "fields": ["arBalanceCents", "apBalanceCents"]},
                         ],
+                        budget_tier="batch",
                     ),
                 },
             ],
@@ -1838,7 +1880,7 @@ def build_metadata(entities: list[dict[str, Any]]) -> dict[str, Any]:
         {
             "key": "observation-ops",
             "name": "运行观察员",
-            "scene": "operations",
+            "scene": "usage",
             "subjectType": "account",
             "roleKeys": ["application-operation-logs-reader", "application-counters-reader", "application-todos-reader"],
         },
@@ -1855,7 +1897,7 @@ def build_metadata(entities: list[dict[str, Any]]) -> dict[str, Any]:
         "version": BUSINESS_VERSION,
         "email": "",
         "author": "clearledger",
-        "description": "服装零售与批发兼营核心进销存与账务内核（Phase 1 单一模型应用基线，基于已核实 P-01..P-15 合同）。",
+        "description": "服装零售与批发兼营核心进销存与账务内核（单一模型定义应用，对齐 magicPlatform/magicRunner 最新能力合同）。",
         "createTime": 0,
         "updateTime": 0,
         "runtimeType": "model-driven",
@@ -1884,9 +1926,9 @@ def build_metadata(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "appActions": [{"action": app_action_key}],
             "builtinRoles": [{"module": "/modules/kernel/runner", "key": "portal-service-invoker"}],
             "permissions": [
-                {"key": "builtin-operation-logs.read", "name": "操作日志查看", "permission": 4},
-                {"key": "builtin-counters.read", "name": "指标计数查看", "permission": 4},
-                {"key": "builtin-todos.read", "name": "待办事项查看", "permission": 4},
+                {"key": "builtin-counters.read", "name": "读取应用累加器", "permission": 4},
+                {"key": "builtin-operation-logs.read", "name": "读取应用操作日志", "permission": 4},
+                {"key": "builtin-todos.read", "name": "读取应用待办", "permission": 4},
             ],
             "templates": templates,
         },
@@ -1904,8 +1946,9 @@ def build_metadata(entities: list[dict[str, Any]]) -> dict[str, Any]:
                 },
                 "scriptEffect": script_eff(
                     "clearLedger.auditLedgerHealth",
-                    ["inventoryBalance", "receiptBatch", "afterSalesOrder"],
+                    ["inventoryBalance", "purchaseLine", "receiptBatch", "afterSalesOrder"],
                     [],
+                    budget_tier="batch",
                 ),
             }
         ],
@@ -2011,7 +2054,11 @@ def ev_widget(f: dict[str, Any]) -> str:
 
 def build_entity_view(ent: dict[str, Any]) -> dict[str, Any]:
     name = ent["name"]
-    caps = {c["key"]: c["enabled"] for c in ent["serviceExpose"]["capabilities"]}
+    caps = {
+        c["key"]: c["enabled"]
+        for c in ent["serviceExpose"]["capabilities"]
+        if c["key"] in ("query", "get", "create", "update", "delete")
+    }
     wr = ent.get("writeRules", {})
     audit_set = set((wr.get("audit") or {}).values())
     computed_set = {c["targetField"] for c in wr.get("computed", [])}
@@ -2151,16 +2198,214 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "orderBy": [{"field": "id", "direction": "asc"}],
         }
 
+    def f_eq(field: str, kind: str = "string") -> dict[str, Any]:
+        return {"field": field, "parameter": field, "operator": "eq", "kind": kind, "required": False}
+
+    def f_contains(field: str) -> dict[str, Any]:
+        return {"field": field, "parameter": field, "operator": "contains", "kind": "string", "required": False}
+
+    VALUE_MAPS: dict[str, dict[str, dict[str, str]]] = {
+        "common_status": {
+            "active": {"label": "启用", "tone": "success"},
+            "disabled": {"label": "停用", "tone": "danger"},
+            "archived": {"label": "已归档", "tone": "default"},
+            "open": {"label": "开放", "tone": "primary"},
+            "locked": {"label": "已锁账", "tone": "danger"},
+            "temp": {"label": "临时待核", "tone": "warning"},
+            "confirmed": {"label": "已确认", "tone": "success"},
+            "draft": {"label": "草稿", "tone": "default"},
+            "parked": {"label": "挂单", "tone": "warning"},
+            "partial": {"label": "部分分款", "tone": "warning"},
+            "partial_shipped": {"label": "部分发货", "tone": "warning"},
+            "shipped": {"label": "已发货", "tone": "primary"},
+            "completed": {"label": "已完结", "tone": "success"},
+            "committed": {"label": "已过账", "tone": "success"},
+            "closed": {"label": "已结单", "tone": "success"},
+            "cancelled": {"label": "已取消", "tone": "default"},
+            "picking": {"label": "待打包", "tone": "default"},
+            "packed": {"label": "已打包", "tone": "warning"},
+            "dispatched": {"label": "已出库", "tone": "primary"},
+            "signed": {"label": "已签收", "tone": "success"},
+            "reversed": {"label": "已红冲", "tone": "danger"},
+            "normal": {"label": "正常", "tone": "success"},
+            "negative_debt": {"label": "负库存欠货", "tone": "danger"},
+        },
+        "storeType": {
+            "retail": {"label": "零售门店", "tone": "primary"},
+            "wholesale": {"label": "批发档口", "tone": "warning"},
+            "online": {"label": "线上渠道", "tone": "success"},
+            "hybrid": {"label": "批零兼营", "tone": "primary"},
+        },
+        "partyType": {
+            "customer": {"label": "客户", "tone": "primary"},
+            "supplier": {"label": "供应商", "tone": "warning"},
+            "both": {"label": "客供双身份", "tone": "success"},
+        },
+        "priceTier": {
+            "retail": {"label": "零售价", "tone": "primary"},
+            "wholesale": {"label": "批发价", "tone": "warning"},
+            "vip": {"label": "VIP 价", "tone": "success"},
+        },
+        "costStatus": {
+            "pending": {"label": "待核进价", "tone": "warning"},
+            "confirmed": {"label": "已核价", "tone": "success"},
+        },
+        "lineMode": {
+            "exact_sku": {"label": "精确 SKU", "tone": "primary"},
+            "mixed_price_pool": {"label": "混款价格池", "tone": "warning"},
+        },
+        "allocStatus": {
+            "unclassified": {"label": "未分款", "tone": "warning"},
+            "style_only_pending_size": {"label": "待补色码", "tone": "warning"},
+            "good_stocked": {"label": "良品入库", "tone": "success"},
+            "defective": {"label": "残次隔离", "tone": "danger"},
+            "shortage": {"label": "短少", "tone": "danger"},
+            "wrong_item": {"label": "错发", "tone": "danger"},
+            "overage": {"label": "多发", "tone": "primary"},
+        },
+        "afterSalesType": {
+            "cancel_unshipped": {"label": "未发取消", "tone": "default"},
+            "return_goods": {"label": "退货退款", "tone": "warning"},
+            "exchange": {"label": "换货", "tone": "primary"},
+            "refund_only_allowance": {"label": "仅退款补贴", "tone": "danger"},
+        },
+        "goodsStatus": {
+            "requested": {"label": "已申请", "tone": "default"},
+            "awaiting_return": {"label": "待寄回", "tone": "warning"},
+            "inspected": {"label": "已验货", "tone": "primary"},
+            "not_required": {"label": "无需退货", "tone": "default"},
+            "closed": {"label": "已结单", "tone": "success"},
+        },
+        "financeStatus": {
+            "unsettled": {"label": "未结算", "tone": "warning"},
+            "partial_settled": {"label": "部分结算", "tone": "primary"},
+            "settled": {"label": "已结清", "tone": "success"},
+        },
+        "direction": {
+            "in_receipt": {"label": "收款", "tone": "success"},
+            "out_payment": {"label": "付款", "tone": "warning"},
+            "refund_out": {"label": "退客户款", "tone": "danger"},
+            "refund_in": {"label": "供应商退款", "tone": "primary"},
+            "return_in": {"label": "退货入", "tone": "warning"},
+            "exchange_out": {"label": "换货出", "tone": "primary"},
+        },
+        "channel": {
+            "wechat": {"label": "微信", "tone": "success"},
+            "alipay": {"label": "支付宝", "tone": "primary"},
+            "bank": {"label": "银行转账", "tone": "default"},
+            "cash": {"label": "现金", "tone": "warning"},
+            "balance_offset": {"label": "余额抵扣", "tone": "default"},
+        },
+        "orderType": {
+            "normal": {"label": "常规订货", "tone": "primary"},
+            "presale_agg": {"label": "预售汇总", "tone": "warning"},
+            "spot": {"label": "现货快补", "tone": "success"},
+        },
+        "bucket": {
+            "on_hand_good": {"label": "正品在库", "tone": "success"},
+            "reserved": {"label": "销售占用", "tone": "warning"},
+            "purchase_in_transit": {"label": "采购在途", "tone": "primary"},
+            "defective": {"label": "残次隔离", "tone": "danger"},
+            "negative_debt": {"label": "负库存欠货", "tone": "danger"},
+        },
+        "supplierSupplyStatus": {
+            "available": {"label": "正常供货", "tone": "success"},
+            "tight": {"label": "紧缺", "tone": "warning"},
+            "discontinued": {"label": "停产", "tone": "danger"},
+        },
+        "inspectCondition": {
+            "pending": {"label": "待验", "tone": "warning"},
+            "good": {"label": "完好良品", "tone": "success"},
+            "defective": {"label": "残次", "tone": "danger"},
+        },
+        "scope": {
+            "style": {"label": "款级", "tone": "primary"},
+            "color": {"label": "色级", "tone": "warning"},
+            "sku": {"label": "SKU级", "tone": "success"},
+            "batch": {"label": "批次级", "tone": "default"},
+        },
+        "orderSource": {
+            "pos": {"label": "门店收银", "tone": "primary"},
+            "wholesale": {"label": "批发开单", "tone": "warning"},
+            "online": {"label": "线上订单", "tone": "success"},
+            "manual": {"label": "人工补单", "tone": "default"},
+        },
+        "splitShipPolicy": {
+            "allow_split": {"label": "允许拆包", "tone": "success"},
+            "ship_complete": {"label": "齐货整发", "tone": "warning"},
+        },
+        "settlementMode": {
+            "cash": {"label": "现结", "tone": "success"},
+            "monthly": {"label": "月结", "tone": "warning"},
+            "prepaid": {"label": "预付", "tone": "primary"},
+        },
+        "freightPayer": {
+            "seller": {"label": "卖家承担", "tone": "warning"},
+            "buyer": {"label": "买家承担", "tone": "primary"},
+            "cod": {"label": "到付", "tone": "default"},
+        },
+        "targetType": {
+            "opening_balance": {"label": "期初余额", "tone": "default"},
+            "purchase_order": {"label": "采购单", "tone": "warning"},
+            "sales_order": {"label": "销售单", "tone": "primary"},
+            "after_sales": {"label": "售后单", "tone": "danger"},
+        },
+    }
+    COPYABLE_FIELDS = {
+        "storeCode", "warehouseCode", "styleCode", "skuCode", "barcode",
+        "partyCode", "poNo", "batchNo", "soNo", "shipmentNo", "asNo",
+        "voucherNo", "ledgerNo", "entryNo", "snapshotNo", "settlementNo", "trackingNo",
+    }
+    BOOLEAN_FIELDS = {
+        "isDefault", "allowNegativeStock", "preferMemoryPrice", "enableDailyClosing",
+        "stockedApplied", "isGift", "isDropship", "negativeStockFlag",
+        "isInternalOffset", "isReversal", "applied", "isCover", "requireReceiveFirst",
+    }
+
+    def rich_pres(
+        visible_fields: list[str],
+        cents: list[tuple[str, str]] | None = None,
+        *,
+        is_form: bool = False,
+        extra_thresholds: dict[str, list[dict[str, Any]]] | None = None,
+    ) -> dict[str, Any] | None:
+        vset = set(visible_fields)
+        by_field: dict[str, dict[str, Any]] = {}
+        for fn, label in (cents or []):
+            if fn in vset:
+                item: dict[str, Any] = {"field": fn, "label": label, "scale": 100, "precision": 2, "unit": "元"}
+                if not is_form:
+                    item["thousandSeparator"] = True
+                by_field[fn] = item
+        if not is_form:
+            for fn in visible_fields:
+                if fn in COPYABLE_FIELDS:
+                    by_field.setdefault(fn, {"field": fn})["copyable"] = True
+                if fn in BOOLEAN_FIELDS:
+                    by_field.setdefault(fn, {"field": fn})["booleanLabels"] = {"true": "是", "false": "否"}
+                vm = VALUE_MAPS.get("common_status") if fn == "status" else VALUE_MAPS.get(fn)
+                if vm:
+                    ent_p = by_field.setdefault(fn, {"field": fn})
+                    ent_p["display"] = "tag"
+                    ent_p["valueMap"] = vm
+                if extra_thresholds and fn in extra_thresholds:
+                    by_field.setdefault(fn, {"field": fn})["thresholds"] = extra_thresholds[fn]
+        if not by_field:
+            return None
+        return {"fields": list(by_field.values())}
+
     data_sources = [
-        # Aggregates & Groups for overview / screen / boards
+        # Aggregates, Groups & UTC Time-Buckets for overview / screen / boards
         {
             "key": "A-inventory", "entity": f"{PKG_PATH}/inventoryBalance", "mode": "aggregate",
-            "fields": ["id", "onHandGood", "availableQty", "negativeDebtQty", "status"],
+            "fields": ["id", "onHandGood", "availableQty", "negativeDebtQty", "defectiveQty", "purchaseInTransit", "status"],
             "metrics": [
                 {"key": "skuBalanceCount", "operation": "count"},
                 {"key": "onHandSum", "operation": "sum", "field": "onHandGood"},
                 {"key": "availableSum", "operation": "sum", "field": "availableQty"},
                 {"key": "negativeDebtSum", "operation": "sum", "field": "negativeDebtQty"},
+                {"key": "defectiveSum", "operation": "sum", "field": "defectiveQty"},
+                {"key": "inTransitSum", "operation": "sum", "field": "purchaseInTransit"},
             ],
             "authorization": "validated-tenant-and-instance-and-entity-permissions",
             "instanceScope": "current-installation", "pagination": None,
@@ -2183,6 +2428,27 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
                 {"key": "poCount", "operation": "count"},
                 {"key": "poTotalSum", "operation": "sum", "field": "totalAmountCents"},
             ],
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        {
+            "key": "TB-ledger-daily", "entity": f"{PKG_PATH}/inventoryLedger", "mode": "time-bucket",
+            "fields": ["id", "createdAt"],
+            "bucket": {"field": "createdAt", "interval": "day", "maxBuckets": 31, "maxPoints": 31},
+            "metrics": [{"key": "id", "operation": "count"}],
+            "timeWindow": {"field": "createdAt", "defaultHours": 168, "maxHours": 744, "bounds": "[from,to)", "timezone": "UTC"},
+            "authorization": "validated-tenant-and-instance-and-entity-permissions",
+            "instanceScope": "current-installation", "pagination": None,
+        },
+        {
+            "key": "TB-sales-daily", "entity": f"{PKG_PATH}/salesOrder", "mode": "time-bucket",
+            "fields": ["id", "createdAt", "grossAmountCents"],
+            "bucket": {"field": "createdAt", "interval": "day", "maxBuckets": 31, "maxPoints": 62},
+            "metrics": [
+                {"key": "id", "operation": "count"},
+                {"key": "grossAmountCents", "operation": "sum", "field": "grossAmountCents"},
+            ],
+            "timeWindow": {"field": "createdAt", "defaultHours": 168, "maxHours": 744, "bounds": "[from,to)", "timezone": "UTC"},
             "authorization": "validated-tenant-and-instance-and-entity-permissions",
             "instanceScope": "current-installation", "pagination": None,
         },
@@ -2235,37 +2501,37 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "instanceScope": "current-installation", "pagination": None,
         },
         # List, Detail, Options sources
-        list_ds("R-store", "store", ["id", "storeCode", "name", "storeType", "status", "version"]),
-        list_ds("R-warehouse", "warehouse", ["id", "warehouseCode", "name", "address", "ledgerSeq", "status", "version"]),
-        list_ds("R-storeWarehouseBinding", "storeWarehouseBinding", ["id", "bindingKey", "storeId", "warehouseId", "isDefault", "status", "version"]),
+        list_ds("R-store", "store", ["id", "storeCode", "name", "storeType", "status", "version"], filters=[f_eq("storeType"), f_eq("status"), f_contains("name")]),
+        list_ds("R-warehouse", "warehouse", ["id", "warehouseCode", "name", "address", "ledgerSeq", "status", "version"], filters=[f_eq("status"), f_contains("name")]),
+        list_ds("R-storeWarehouseBinding", "storeWarehouseBinding", ["id", "bindingKey", "storeId", "warehouseId", "isDefault", "status", "version"], filters=[f_eq("status"), f_eq("isDefault", "boolean")]),
         list_ds("R-storePolicy", "storePolicy", ["id", "policyKey", "storeId", "allowNegativeStock", "costMethod", "delayedPriceStrategy", "landedCostMode", "preferMemoryPrice", "enableDailyClosing", "version"]),
-        list_ds("R-accountingPeriod", "accountingPeriod", ["id", "periodKey", "storeId", "lockBeforeDate", "status", "version"]),
-        list_ds("R-spuStyle", "spuStyle", ["id", "styleCode", "name", "category", "season", "status", "version"]),
-        list_ds("R-skuItem", "skuItem", ["id", "skuCode", "spuId", "colorName", "sizeSystem", "sizeRaw", "barcode", "supplierSupplyStatus", "status", "version"]),
-        list_ds("R-styleAlias", "styleAlias", ["id", "aliasKey", "spuId", "skuId", "aliasText", "scope", "status", "version"]),
+        list_ds("R-accountingPeriod", "accountingPeriod", ["id", "periodKey", "storeId", "lockBeforeDate", "status", "version"], filters=[f_eq("status")]),
+        list_ds("R-spuStyle", "spuStyle", ["id", "styleCode", "name", "category", "season", "status", "version"], filters=[f_eq("status"), f_contains("category"), f_contains("season"), f_contains("name")]),
+        list_ds("R-skuItem", "skuItem", ["id", "skuCode", "spuId", "colorName", "sizeSystem", "sizeRaw", "barcode", "supplierSupplyStatus", "status", "version"], filters=[f_eq("status"), f_eq("sizeSystem"), f_eq("supplierSupplyStatus"), f_contains("colorName"), f_contains("barcode")]),
+        list_ds("R-styleAlias", "styleAlias", ["id", "aliasKey", "spuId", "skuId", "aliasText", "scope", "status", "version"], filters=[f_eq("status"), f_eq("scope"), f_contains("aliasText")]),
         list_ds("R-styleMediaEvidence", "styleMediaEvidence", ["id", "evidenceKey", "spuId", "skuId", "mediaType", "storageUri", "sha256", "isCover", "version"]),
-        list_ds("R-priceBook", "priceBook", ["id", "priceKey", "storeId", "skuId", "priceTier", "amountCents", "minPackQty", "status", "version"]),
-        list_ds("R-party", "party", ["id", "partyCode", "partyType", "name", "phone", "priceTier", "settlementMode", "arBalanceCents", "apBalanceCents", "status", "version"]),
+        list_ds("R-priceBook", "priceBook", ["id", "priceKey", "storeId", "skuId", "priceTier", "amountCents", "minPackQty", "status", "version"], filters=[f_eq("priceTier"), f_eq("status")]),
+        list_ds("R-party", "party", ["id", "partyCode", "partyType", "name", "phone", "priceTier", "settlementMode", "arBalanceCents", "apBalanceCents", "status", "version"], filters=[f_eq("partyType"), f_eq("priceTier"), f_eq("status"), f_contains("name")]),
         list_ds("R-partyAddress", "partyAddress", ["id", "addressKey", "partyId", "role", "contactName", "phone", "fullAddress", "isDefault", "version"]),
         list_ds("R-partyPriceMemory", "partyPriceMemory", ["id", "memoryKey", "partyId", "skuId", "lastUnitPriceCents", "lastOrderCode", "version"]),
-        list_ds("R-inventoryBalance", "inventoryBalance", ["id", "balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "purchaseInTransit", "defectiveQty", "negativeDebtQty", "costStatus", "status", "version"]),
-        list_ds("R-inventoryLedger", "inventoryLedger", ["id", "ledgerNo", "warehouseId", "skuId", "bucket", "deltaQty", "balanceAfter", "refType", "refCode", "bizDate", "version"]),
-        list_ds("R-openingStockBatch", "openingStockBatch", ["id", "batchNo", "storeId", "warehouseId", "bizDate", "status", "version"]),
+        list_ds("R-inventoryBalance", "inventoryBalance", ["id", "balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "purchaseInTransit", "defectiveQty", "negativeDebtQty", "costStatus", "status", "version"], filters=[f_eq("status"), f_eq("costStatus"), f_contains("binCode")]),
+        list_ds("R-inventoryLedger", "inventoryLedger", ["id", "ledgerNo", "warehouseId", "skuId", "bucket", "deltaQty", "balanceAfter", "refType", "refCode", "bizDate", "version"], filters=[f_eq("bucket"), f_eq("refType"), f_eq("bizDate"), f_contains("refCode")]),
+        list_ds("R-openingStockBatch", "openingStockBatch", ["id", "batchNo", "storeId", "warehouseId", "bizDate", "status", "version"], filters=[f_eq("status"), f_eq("bizDate")]),
         list_ds("R-openingStockLine", "openingStockLine", ["id", "lineKey", "batchId", "skuId", "binCode", "qty", "unitCostCents", "version"]),
         list_ds("R-purchaseOrder", "purchaseOrder", ["id", "poNo", "storeId", "warehouseId", "supplierId", "orderType", "bizDate", "totalAmountCents", "settledCents", "status", "version"]),
-        list_ds("R-purchaseLine", "purchaseLine", ["id", "lineKey", "purchaseOrderId", "lineMode", "skuId", "orderedQty", "receivedQty", "unitPriceCents", "lineAmountCents", "costStatus", "version"]),
-        list_ds("R-receiptBatch", "receiptBatch", ["id", "batchNo", "purchaseOrderId", "storeId", "warehouseId", "actualArrivedQty", "bizDate", "status", "version"]),
+        list_ds("R-purchaseLine", "purchaseLine", ["id", "lineKey", "purchaseOrderId", "lineMode", "skuId", "description", "orderedQty", "receivedQty", "unitPriceCents", "lineAmountCents", "costStatus", "version"], filters=[f_eq("lineMode"), f_eq("costStatus")]),
+        list_ds("R-receiptBatch", "receiptBatch", ["id", "batchNo", "purchaseOrderId", "storeId", "warehouseId", "actualArrivedQty", "bizDate", "status", "version"], filters=[f_eq("status"), f_eq("bizDate")]),
         list_ds("R-receiptAllocation", "receiptAllocation", ["id", "allocKey", "receiptBatchId", "purchaseLineId", "spuId", "skuId", "allocStatus", "qty", "unitCostCents", "stockedApplied", "version"]),
-        list_ds("R-skuCostLedger", "skuCostLedger", ["id", "entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate", "version"]),
+        list_ds("R-skuCostLedger", "skuCostLedger", ["id", "entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate", "version"], filters=[f_eq("costStatus"), f_eq("bizDate"), f_contains("refCode")]),
         list_ds("R-salesOrder", "salesOrder", ["id", "soNo", "storeId", "warehouseId", "customerId", "bizDate", "grossAmountCents", "headerDiscountCents", "settledCents", "status", "version"]),
-        list_ds("R-salesLine", "salesLine", ["id", "lineKey", "salesOrderId", "skuId", "qty", "shippedQty", "cancelledQty", "returnedQty", "dealPriceCents", "lineSubtotalCents", "allocatedNetCents", "negativeStockFlag", "version"]),
-        list_ds("R-shipment", "shipment", ["id", "shipmentNo", "storeId", "warehouseId", "carrier", "trackingNo", "bizDate", "status", "version"]),
+        list_ds("R-salesLine", "salesLine", ["id", "lineKey", "salesOrderId", "skuId", "qty", "shippedQty", "cancelledQty", "returnedQty", "listPriceCents", "dealPriceCents", "lineSubtotalCents", "allocatedNetCents", "isGift", "isDropship", "negativeStockFlag", "version"]),
+        list_ds("R-shipment", "shipment", ["id", "shipmentNo", "storeId", "warehouseId", "carrier", "trackingNo", "bizDate", "status", "version"], filters=[f_eq("status"), f_eq("bizDate")]),
         list_ds("R-shipmentItem", "shipmentItem", ["id", "itemKey", "shipmentId", "salesLineId", "qty", "version"]),
-        list_ds("R-afterSalesOrder", "afterSalesOrder", ["id", "asNo", "storeId", "warehouseId", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents", "version"]),
+        list_ds("R-afterSalesOrder", "afterSalesOrder", ["id", "asNo", "storeId", "warehouseId", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents", "version"], filters=[f_eq("afterSalesType"), f_eq("goodsStatus"), f_eq("financeStatus"), f_eq("bizDate")]),
         list_ds("R-afterSaleLine", "afterSaleLine", ["id", "lineKey", "afterSalesOrderId", "direction", "originSalesLineId", "skuId", "qty", "unitRefundCents", "lineRefundCents", "inspectCondition", "version"]),
-        list_ds("R-paymentVoucher", "paymentVoucher", ["id", "voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "status", "version"]),
+        list_ds("R-paymentVoucher", "paymentVoucher", ["id", "voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "status", "version"], filters=[f_eq("direction"), f_eq("channel"), f_eq("status"), f_eq("bizDate")]),
         list_ds("R-arApSettlement", "arApSettlement", ["id", "settlementNo", "voucherId", "targetType", "salesOrderId", "purchaseOrderId", "afterSalesOrderId", "settledCents", "isInternalOffset", "isReversal", "applied", "bizDate", "version"]),
-        list_ds("R-printSnapshot", "printSnapshot", ["id", "snapshotNo", "refType", "refCode", "templateType", "version"]),
+        list_ds("R-printSnapshot", "printSnapshot", ["id", "snapshotNo", "refType", "refCode", "templateType", "version"], filters=[f_eq("refType"), f_eq("templateType"), f_contains("refCode")]),
         # Details
         detail_ds("D-store", "store", ["id", "storeCode", "name", "storeType", "status", "version"]),
         detail_ds("D-warehouse", "warehouse", ["id", "warehouseCode", "name", "address", "ledgerSeq", "status", "version"]),
@@ -2285,22 +2551,23 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         detail_ds("D-shipment", "shipment", ["id", "shipmentNo", "storeId", "warehouseId", "carrier", "trackingNo", "estFreightCents", "actualFreightCents", "freightPayer", "isDropship", "bizDate", "status", "version"]),
         detail_ds("D-afterSalesOrder", "afterSalesOrder", ["id", "asNo", "storeId", "warehouseId", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents", "requireReceiveFirst", "version"]),
         detail_ds("D-paymentVoucher", "paymentVoucher", ["id", "voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "evidenceUri", "externalPayRef", "status", "version"]),
-        # Options for forms
+        # Options for forms (including FK projections for optionCascades)
         options_ds("O-store", "store", ["id", "name", "storeCode"]),
         options_ds("O-warehouse", "warehouse", ["id", "name", "warehouseCode"]),
         options_ds("O-spuStyle", "spuStyle", ["id", "name", "styleCode"]),
-        options_ds("O-skuItem", "skuItem", ["id", "skuCode", "colorName", "sizeRaw"]),
+        options_ds("O-skuItem", "skuItem", ["id", "skuCode", "spuId", "colorName", "sizeRaw"]),
         options_ds("O-party", "party", ["id", "name", "partyCode"]),
         options_ds("O-openingStockBatch", "openingStockBatch", ["id", "batchNo"]),
         options_ds("O-purchaseOrder", "purchaseOrder", ["id", "poNo"]),
-        options_ds("O-purchaseLine", "purchaseLine", ["id", "lineKey"]),
+        options_ds("O-purchaseLine", "purchaseLine", ["id", "lineKey", "purchaseOrderId"]),
         options_ds("O-receiptBatch", "receiptBatch", ["id", "batchNo"]),
         options_ds("O-salesOrder", "salesOrder", ["id", "soNo"]),
-        options_ds("O-salesLine", "salesLine", ["id", "lineKey"]),
+        options_ds("O-salesLine", "salesLine", ["id", "lineKey", "salesOrderId"]),
         options_ds("O-shipment", "shipment", ["id", "shipmentNo"]),
         options_ds("O-afterSalesOrder", "afterSalesOrder", ["id", "asNo"]),
         options_ds("O-paymentVoucher", "paymentVoucher", ["id", "voucherNo"]),
     ]
+    ds_by_key = {ds["key"]: ds for ds in data_sources}
 
     def simple_table_page(
         key: str,
@@ -2313,9 +2580,13 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         create_page: str | None = None,
         editor_page: str | None = None,
         toolbar: list[str] | None = None,
-        pres: dict[str, Any] | None = None,
+        cents: list[tuple[str, str]] | None = None,
+        extra_thresholds: dict[str, list[dict[str, Any]]] | None = None,
     ) -> dict[str, Any]:
         props: dict[str, Any] = {"entity": f"{PKG_PATH}/{entity}", "columns": cols}
+        ds_filters = ds_by_key[ds].get("filters", [])
+        if ds_filters:
+            props["filters"] = [f["field"] for f in ds_filters]
         if acts:
             props["actions"] = acts
         if detail_page:
@@ -2331,6 +2602,7 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "layout": {"order": 1, "span": 24},
             "properties": props,
         }
+        pres = rich_pres(cols, cents, extra_thresholds=extra_thresholds)
         if pres:
             comp["presentation"] = pres
         pg: dict[str, Any] = {
@@ -2350,7 +2622,7 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         fields: list[str],
         acts: list[str],
         related: list[dict[str, Any]],
-        pres: dict[str, Any] | None = None,
+        cents: list[tuple[str, str]] | None = None,
     ) -> dict[str, Any]:
         summary: dict[str, Any] = {
             "key": f"{key}-summary", "type": "entity-summary", "dataSources": [ds],
@@ -2358,6 +2630,7 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "layout": {"order": 1, "span": 24},
             "properties": {"entity": f"{PKG_PATH}/{entity}", "fields": fields, "actions": acts},
         }
+        pres = rich_pres(fields, cents)
         if pres:
             summary["presentation"] = pres
         comps: list[dict[str, Any]] = [summary]
@@ -2371,15 +2644,29 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
                 rprops["editorPage"] = rel["editorPage"]
             if rel.get("createPrefill"):
                 rprops["createPrefill"] = [{"field": pf, "from": "routeRecord", "path": "id"} for pf in rel["createPrefill"]]
+            if rel.get("inlineEdit"):
+                rprops["inlineEdit"] = rel["inlineEdit"]
             rcomp: dict[str, Any] = {
                 "key": rel["key"], "type": "related-records", "dataSources": [rel["ds"]],
                 "parameters": {"id": {"from": "route", "name": "id"}},
                 "layout": {"order": idx, "span": 24},
                 "properties": rprops,
             }
-            if rel.get("pres"):
-                rcomp["presentation"] = rel["pres"]
+            rel_fields = ds_by_key[rel["ds"]]["fields"]
+            rpres = rich_pres(rel_fields, rel.get("cents"))
+            if rpres:
+                rcomp["presentation"] = rpres
             comps.append(rcomp)
+        comps.append({
+            "key": f"{key}-audit-log", "type": "record-audit-log", "dataSources": [],
+            "layout": {"order": len(comps) + 1, "span": 24},
+            "properties": {
+                "title": "单据操作审计",
+                "resourceType": f"{PKG_PATH}/{entity}",
+                "pageSize": 20,
+                "unauthorizedBehavior": "hide",
+            },
+        })
         return {
             "key": key, "title": title, "routes": [f"/{key}/:id"], "navigation": False,
             "layout": {"type": "summary-and-tabs", "columns": 24, "gap": 16},
@@ -2431,6 +2718,7 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         *,
         prefill: list[str] | None = None,
         readonly_fields: list[str] | None = None,
+        cascades: list[dict[str, Any]] | None = None,
         pres: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         props: dict[str, Any] = {
@@ -2443,6 +2731,8 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         }
         if prefill:
             props["createPrefill"] = prefill
+        if cascades:
+            props["optionCascades"] = cascades
         comp: dict[str, Any] = {
             "key": f"{key}-form",
             "type": "entity-form",
@@ -2465,6 +2755,8 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "description": title,
         }
 
+    sku_cascade = [{"field": "skuId", "dependsOn": [{"formField": "spuId", "targetRelationField": "spuId", "required": False}]}]
+
     pages = [
         # Overview
         {
@@ -2476,16 +2768,26 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "components": [
                 {
                     "key": "overview-inventory", "type": "metric-group", "dataSources": ["A-inventory"],
-                    "layout": {"order": 1, "span": 8},
+                    "layout": {"order": 1, "span": 10},
                     "presentation": {
                         "frame": {"title": "多态库存概览", "showTitle": True, "borderWidth": 1},
                         "metrics": {
-                            "itemLabels": {"skuBalanceCount": "SKU 余额条目", "onHandSum": "正品实存合计", "availableSum": "可用库存合计", "negativeDebtSum": "负库存挂账合计"},
-                            "itemUnits": {"skuBalanceCount": "条", "onHandSum": "件", "availableSum": "件", "negativeDebtSum": "件"},
-                            "itemTones": {"skuBalanceCount": "primary", "onHandSum": "success", "availableSum": "primary", "negativeDebtSum": "danger"},
+                            "itemLabels": {
+                                "skuBalanceCount": "SKU 余额条目", "onHandSum": "正品实存合计",
+                                "availableSum": "可用库存合计", "negativeDebtSum": "负库存挂账",
+                                "defectiveSum": "残次隔离", "inTransitSum": "采购在途",
+                            },
+                            "itemUnits": {
+                                "skuBalanceCount": "条", "onHandSum": "件", "availableSum": "件",
+                                "negativeDebtSum": "件", "defectiveSum": "件", "inTransitSum": "件",
+                            },
+                            "itemTones": {
+                                "skuBalanceCount": "primary", "onHandSum": "success", "availableSum": "primary",
+                                "negativeDebtSum": "danger", "defectiveSum": "warning", "inTransitSum": "default",
+                            },
                         },
                     },
-                    "properties": {"metrics": ["skuBalanceCount", "onHandSum", "availableSum", "negativeDebtSum"]},
+                    "properties": {"metrics": ["skuBalanceCount", "onHandSum", "availableSum", "negativeDebtSum", "defectiveSum", "inTransitSum"]},
                 },
                 {
                     "key": "overview-sales", "type": "metric-group", "dataSources": ["A-sales"],
@@ -2493,8 +2795,10 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
                     "presentation": {
                         "frame": {"title": "销售汇总", "showTitle": True, "borderWidth": 1},
                         "metrics": {
-                            "itemLabels": {"salesCount": "销售单总数", "salesGrossSum": "折前总额(分)", "salesSettledSum": "已核销(分)"},
-                            "itemUnits": {"salesCount": "单", "salesGrossSum": "分", "salesSettledSum": "分"},
+                            "itemLabels": {"salesCount": "销售单总数", "salesGrossSum": "折前总额", "salesSettledSum": "已核销"},
+                            "itemUnits": {"salesCount": "单", "salesGrossSum": "元", "salesSettledSum": "元"},
+                            "itemScales": {"salesGrossSum": 100, "salesSettledSum": 100},
+                            "itemPrecisions": {"salesGrossSum": 2, "salesSettledSum": 2},
                             "itemTones": {"salesCount": "primary", "salesGrossSum": "success", "salesSettledSum": "primary"},
                         },
                     },
@@ -2502,12 +2806,14 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
                 },
                 {
                     "key": "overview-po", "type": "metric-group", "dataSources": ["A-purchases"],
-                    "layout": {"order": 3, "span": 8},
+                    "layout": {"order": 3, "span": 6},
                     "presentation": {
                         "frame": {"title": "采购汇总", "showTitle": True, "borderWidth": 1},
                         "metrics": {
-                            "itemLabels": {"poCount": "采购单总数", "poTotalSum": "采购总额(分)"},
-                            "itemUnits": {"poCount": "单", "poTotalSum": "分"},
+                            "itemLabels": {"poCount": "采购单总数", "poTotalSum": "采购总额"},
+                            "itemUnits": {"poCount": "单", "poTotalSum": "元"},
+                            "itemScales": {"poTotalSum": 100},
+                            "itemPrecisions": {"poTotalSum": 2},
                             "itemTones": {"poCount": "primary", "poTotalSum": "warning"},
                         },
                     },
@@ -2515,30 +2821,45 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
                 },
                 {
                     "key": "overview-sales-dist", "type": "distribution-chart", "dataSources": ["G-sales-status"],
-                    "layout": {"order": 4, "span": 12},
+                    "layout": {"order": 4, "span": 8},
                     "presentation": {"frame": {"title": "销售订单状态分布", "showTitle": True, "borderWidth": 1}},
                     "properties": {"groupBy": "status", "value": "count"},
                 },
                 {
                     "key": "overview-po-dist", "type": "distribution-chart", "dataSources": ["G-po-status"],
-                    "layout": {"order": 5, "span": 12},
+                    "layout": {"order": 5, "span": 8},
                     "presentation": {"frame": {"title": "采购订单状态分布", "showTitle": True, "borderWidth": 1}},
                     "properties": {"groupBy": "status", "value": "count"},
                 },
                 {
+                    "key": "overview-sales-trend", "type": "time-series-chart", "dataSources": ["TB-sales-daily"],
+                    "layout": {"order": 6, "span": 8},
+                    "presentation": {"frame": {"title": "近 7 日开单趋势", "showTitle": True, "borderWidth": 1}},
+                    "properties": {
+                        "timeField": "createdAt",
+                        "metrics": [{"field": "id", "label": "日销售单数", "precision": 0}],
+                        "connectNulls": False,
+                    },
+                },
+                {
                     "key": "overview-todos", "type": "instance-todos", "dataSources": [],
-                    "layout": {"order": 6, "span": 12},
-                    "properties": {"title": "待分款 / 待验货 / 负库存待办", "defaultStatus": "pending", "pageSize": 20},
+                    "layout": {"order": 7, "span": 8},
+                    "properties": {"title": "待分款 / 待验货 / 负库存待办", "defaultStatus": "pending", "pageSize": 20, "unauthorizedBehavior": "placeholder"},
+                },
+                {
+                    "key": "overview-counters", "type": "instance-counters", "dataSources": [],
+                    "layout": {"order": 8, "span": 8},
+                    "properties": {"title": "销售开单累加器", "owner": "clearLedger.salesOrder.count", "unauthorizedBehavior": "placeholder"},
                 },
                 {
                     "key": "overview-audit-logs", "type": "record-audit-log", "dataSources": [],
-                    "layout": {"order": 7, "span": 12},
-                    "properties": {"title": "最近账务操作日志", "pageSize": 20},
+                    "layout": {"order": 9, "span": 8},
+                    "properties": {"title": "最近账务操作日志", "pageSize": 20, "unauthorizedBehavior": "placeholder"},
                 },
             ],
             "description": "清账核心进销存总览工作台",
         },
-        # 1920x1080 dark screen
+        # 1920x1080 dark command screen
         {
             "key": "screen", "title": "经营监控大屏", "routes": ["/screen"], "navigation": True,
             "layout": {"type": "screen", "columns": 24, "gap": 16, "width": 1920, "height": 1080, "scaleMode": "proportional-fit", "theme": "dark", "narrowMode": "flow"},
@@ -2548,15 +2869,87 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             "components": [
                 {
                     "key": "screen-inv", "type": "metric-group", "dataSources": ["A-inventory"],
-                    "layout": {"order": 1, "span": 12},
-                    "presentation": {"frame": {"title": "全仓库存态势", "showTitle": True, "borderWidth": 1}},
-                    "properties": {"metrics": ["onHandSum", "availableSum", "negativeDebtSum"]},
+                    "layout": {"order": 1, "span": 10},
+                    "presentation": {
+                        "frame": {"title": "全仓库存态势", "showTitle": True, "borderWidth": 1, "background": {"image": {"mode": "asset", "assetKey": "appearance-screen-component", "size": "contain", "repeat": "repeat"}}},
+                        "metrics": {
+                            "itemLabels": {"skuBalanceCount": "SKU 条目", "onHandSum": "正品实存", "availableSum": "可用库存", "negativeDebtSum": "负库存挂账", "defectiveSum": "残次隔离", "inTransitSum": "采购在途"},
+                            "itemUnits": {"skuBalanceCount": "条", "onHandSum": "件", "availableSum": "件", "negativeDebtSum": "件", "defectiveSum": "件", "inTransitSum": "件"},
+                            "itemTones": {"skuBalanceCount": "primary", "onHandSum": "success", "availableSum": "primary", "negativeDebtSum": "danger", "defectiveSum": "warning", "inTransitSum": "default"},
+                        },
+                    },
+                    "properties": {"metrics": ["skuBalanceCount", "onHandSum", "availableSum", "negativeDebtSum", "defectiveSum", "inTransitSum"]},
+                },
+                {
+                    "key": "screen-sales", "type": "metric-group", "dataSources": ["A-sales"],
+                    "layout": {"order": 2, "span": 8},
+                    "presentation": {
+                        "frame": {"title": "销售实时汇总", "showTitle": True, "borderWidth": 1, "background": {"image": {"mode": "asset", "assetKey": "appearance-screen-component", "size": "contain", "repeat": "repeat"}}},
+                        "metrics": {
+                            "itemLabels": {"salesCount": "销售单数", "salesGrossSum": "折前总额", "salesSettledSum": "已核销"},
+                            "itemUnits": {"salesCount": "单", "salesGrossSum": "元", "salesSettledSum": "元"},
+                            "itemScales": {"salesGrossSum": 100, "salesSettledSum": 100},
+                            "itemPrecisions": {"salesGrossSum": 2, "salesSettledSum": 2},
+                            "itemTones": {"salesCount": "primary", "salesGrossSum": "success", "salesSettledSum": "primary"},
+                        },
+                    },
+                    "properties": {"metrics": ["salesCount", "salesGrossSum", "salesSettledSum"]},
+                },
+                {
+                    "key": "screen-po", "type": "metric-group", "dataSources": ["A-purchases"],
+                    "layout": {"order": 3, "span": 6},
+                    "presentation": {
+                        "frame": {"title": "采购实时汇总", "showTitle": True, "borderWidth": 1, "background": {"image": {"mode": "asset", "assetKey": "appearance-screen-component", "size": "contain", "repeat": "repeat"}}},
+                        "metrics": {
+                            "itemLabels": {"poCount": "采购单数", "poTotalSum": "采购总额"},
+                            "itemUnits": {"poCount": "单", "poTotalSum": "元"},
+                            "itemScales": {"poTotalSum": 100},
+                            "itemPrecisions": {"poTotalSum": 2},
+                            "itemTones": {"poCount": "primary", "poTotalSum": "warning"},
+                        },
+                    },
+                    "properties": {"metrics": ["poCount", "poTotalSum"]},
+                },
+                {
+                    "key": "screen-sales-dist", "type": "distribution-chart", "dataSources": ["G-sales-status"],
+                    "layout": {"order": 4, "span": 8},
+                    "presentation": {"frame": {"title": "销售状态分布", "showTitle": True, "borderWidth": 1, "background": {"image": {"mode": "asset", "assetKey": "appearance-screen-component", "size": "contain", "repeat": "repeat"}}}},
+                    "properties": {"groupBy": "status", "value": "count"},
+                },
+                {
+                    "key": "screen-po-dist", "type": "distribution-chart", "dataSources": ["G-po-status"],
+                    "layout": {"order": 5, "span": 8},
+                    "presentation": {"frame": {"title": "采购状态分布", "showTitle": True, "borderWidth": 1, "background": {"image": {"mode": "asset", "assetKey": "appearance-screen-component", "size": "contain", "repeat": "repeat"}}}},
+                    "properties": {"groupBy": "status", "value": "count"},
                 },
                 {
                     "key": "screen-as-dist", "type": "distribution-chart", "dataSources": ["G-as-status"],
-                    "layout": {"order": 2, "span": 12},
-                    "presentation": {"frame": {"title": "售后货态分布", "showTitle": True, "borderWidth": 1}},
+                    "layout": {"order": 6, "span": 8},
+                    "presentation": {"frame": {"title": "售后货态分布", "showTitle": True, "borderWidth": 1, "background": {"image": {"mode": "asset", "assetKey": "appearance-screen-component", "size": "contain", "repeat": "repeat"}}}},
                     "properties": {"groupBy": "goodsStatus", "value": "count"},
+                },
+                {
+                    "key": "screen-ledger-trend", "type": "time-series-chart", "dataSources": ["TB-ledger-daily"],
+                    "layout": {"order": 7, "span": 12},
+                    "presentation": {"frame": {"title": "库存流水日变动趋势", "showTitle": True, "borderWidth": 1, "background": {"image": {"mode": "asset", "assetKey": "appearance-screen-component", "size": "contain", "repeat": "repeat"}}}},
+                    "properties": {
+                        "timeField": "createdAt",
+                        "metrics": [{"field": "id", "label": "流水笔数", "precision": 0}],
+                        "connectNulls": False,
+                    },
+                },
+                {
+                    "key": "screen-sales-trend", "type": "time-series-chart", "dataSources": ["TB-sales-daily"],
+                    "layout": {"order": 8, "span": 12},
+                    "presentation": {"frame": {"title": "销售日开单与金额趋势", "showTitle": True, "borderWidth": 1, "background": {"image": {"mode": "asset", "assetKey": "appearance-screen-component", "size": "contain", "repeat": "repeat"}}}},
+                    "properties": {
+                        "timeField": "createdAt",
+                        "metrics": [
+                            {"field": "id", "label": "日销售单数", "precision": 0},
+                            {"field": "grossAmountCents", "label": "日折前金额(分)", "precision": 0},
+                        ],
+                        "connectNulls": False,
+                    },
                 },
             ],
             "description": "1920x1080 深色经营大屏",
@@ -2580,7 +2973,11 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             ["spuStyle.archive", "spuStyle.restore"],
             [
                 {"key": "related-skus", "ds": "R-skuItem", "entity": "skuItem", "relationField": "spuId", "actions": ["skuItem.change-barcode"], "createPage": "sku-form", "editorPage": "sku-form", "createPrefill": ["spuId"]},
-                {"key": "related-aliases", "ds": "R-styleAlias", "entity": "styleAlias", "relationField": "spuId", "actions": ["styleAlias.confirm", "styleAlias.disable"], "createPage": "alias-form", "editorPage": "alias-form", "createPrefill": ["spuId"]},
+                {
+                    "key": "related-aliases", "ds": "R-styleAlias", "entity": "styleAlias", "relationField": "spuId",
+                    "actions": ["styleAlias.confirm", "styleAlias.disable"], "createPage": "alias-form", "editorPage": "alias-form", "createPrefill": ["spuId"],
+                    "inlineEdit": {"enabled": True, "fields": ["aliasKey", "skuId", "aliasText", "scope"], "allowCreate": True, "allowUpdate": True},
+                },
                 {"key": "related-media", "ds": "R-styleMediaEvidence", "entity": "styleMediaEvidence", "relationField": "spuId", "createPage": "media-form", "editorPage": "media-form", "createPrefill": ["spuId"]},
             ],
         ),
@@ -2588,26 +2985,35 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         simple_table_page("skus", "色码 SKU", "skuItem", "R-skuItem", ["skuCode", "spuId", "colorName", "sizeSystem", "sizeRaw", "barcode", "supplierSupplyStatus", "status"], ["skuItem.change-barcode"], create_page="sku-form", editor_page="sku-form"),
         edit_form_page("sku-form", "SKU 表单", "skuItem", "D-skuItem", ["O-spuStyle"], [{"title": "色码规格", "fields": ["spuId", "colorName", "colorFamily", "sizeSystem", "sizeRaw", "sizeNorm", "unit", "barcode", "supplierSupplyStatus"]}], prefill=["spuId"], readonly_fields=["version", "skuCode", "status"]),
         simple_table_page("aliases", "款式别名", "styleAlias", "R-styleAlias", ["aliasKey", "spuId", "skuId", "aliasText", "scope", "status"], ["styleAlias.confirm", "styleAlias.disable"], create_page="alias-form", editor_page="alias-form"),
-        edit_form_page("alias-form", "款式别名表单", "styleAlias", "D-styleAlias", ["O-spuStyle", "O-skuItem"], [{"title": "别名定义", "fields": ["aliasKey", "spuId", "skuId", "aliasText", "scope"]}], prefill=["spuId"], readonly_fields=["version", "status"]),
-        edit_form_page("media-form", "款图证据表单", "styleMediaEvidence", "D-styleMediaEvidence", ["O-spuStyle", "O-skuItem"], [{"title": "媒体证据", "fields": ["evidenceKey", "spuId", "skuId", "mediaType", "storageUri", "sha256", "isCover", "sourceRef"]}], prefill=["spuId"]),
-        simple_table_page("prices", "批零价目表", "priceBook", "R-priceBook", ["priceKey", "storeId", "skuId", "priceTier", "amountCents", "minPackQty", "status"], create_page="price-form", editor_page="price-form", pres=cents_presentation([("amountCents", "价格")])),
+        edit_form_page("alias-form", "款式别名表单", "styleAlias", "D-styleAlias", ["O-spuStyle", "O-skuItem"], [{"title": "别名定义", "fields": ["aliasKey", "spuId", "skuId", "aliasText", "scope"]}], prefill=["spuId"], readonly_fields=["version", "status"], cascades=sku_cascade),
+        edit_form_page("media-form", "款图证据表单", "styleMediaEvidence", "D-styleMediaEvidence", ["O-spuStyle", "O-skuItem"], [{"title": "媒体证据", "fields": ["evidenceKey", "spuId", "skuId", "mediaType", "storageUri", "sha256", "isCover", "sourceRef"]}], prefill=["spuId"], cascades=sku_cascade),
+        simple_table_page("prices", "批零价目表", "priceBook", "R-priceBook", ["priceKey", "storeId", "skuId", "priceTier", "amountCents", "minPackQty", "status"], create_page="price-form", editor_page="price-form", cents=[("amountCents", "价格")]),
         edit_form_page("price-form", "价目表单", "priceBook", "D-priceBook", ["O-store", "O-skuItem"], [{"title": "价格配置", "fields": ["priceKey", "storeId", "skuId", "priceTier", "amountCents", "minPackQty", "status"]}], pres=cents_presentation([("amountCents", "价格")])),
         # Parties
-        simple_table_page("parties", "往来方档案", "party", "R-party", ["partyCode", "partyType", "name", "phone", "priceTier", "settlementMode", "arBalanceCents", "apBalanceCents", "status"], ["party.disable", "party.enable"], detail_page="party-detail", create_page="party-form", editor_page="party-form", pres=cents_presentation([("arBalanceCents", "应收余额"), ("apBalanceCents", "应付余额")])),
+        simple_table_page("parties", "往来方档案", "party", "R-party", ["partyCode", "partyType", "name", "phone", "priceTier", "settlementMode", "arBalanceCents", "apBalanceCents", "status"], ["party.disable", "party.enable"], detail_page="party-detail", create_page="party-form", editor_page="party-form", cents=[("arBalanceCents", "应收余额"), ("apBalanceCents", "应付余额")]),
         detail_page(
             "party-detail", "往来方详情", "party", "D-party",
             ["partyCode", "partyType", "name", "nickname", "phone", "phoneTail", "priceTier", "settlementMode", "arBalanceCents", "apBalanceCents", "status"],
             ["party.disable", "party.enable"],
             [
-                {"key": "related-addresses", "ds": "R-partyAddress", "entity": "partyAddress", "relationField": "partyId", "createPage": "party-address-form", "editorPage": "party-address-form", "createPrefill": ["partyId"]},
-                {"key": "related-price-memory", "ds": "R-partyPriceMemory", "entity": "partyPriceMemory", "relationField": "partyId", "pres": cents_presentation([("lastUnitPriceCents", "最近成交价")])},
+                {
+                    "key": "related-addresses", "ds": "R-partyAddress", "entity": "partyAddress", "relationField": "partyId",
+                    "createPage": "party-address-form", "editorPage": "party-address-form", "createPrefill": ["partyId"],
+                    "inlineEdit": {"enabled": True, "fields": ["addressKey", "role", "contactName", "phone", "fullAddress", "isDefault"], "allowCreate": True, "allowUpdate": True},
+                },
+                {"key": "related-price-memory", "ds": "R-partyPriceMemory", "entity": "partyPriceMemory", "relationField": "partyId", "cents": [("lastUnitPriceCents", "最近成交价")]},
             ],
-            cents_presentation([("arBalanceCents", "应收余额"), ("apBalanceCents", "应付余额")]),
+            [("arBalanceCents", "应收余额"), ("apBalanceCents", "应付余额")],
         ),
         edit_form_page("party-form", "往来方表单", "party", "D-party", [], [{"title": "基础信息", "fields": ["partyType", "name", "nickname", "phone", "phoneTail", "priceTier", "settlementMode"]}], readonly_fields=["version", "partyCode", "arBalanceCents", "apBalanceCents", "status"]),
         edit_form_page("party-address-form", "往来方地址表单", "partyAddress", "D-partyAddress", ["O-party"], [{"title": "地址信息", "fields": ["addressKey", "partyId", "role", "contactName", "phone", "fullAddress", "isDefault"]}], prefill=["partyId"]),
         # Inventory & Opening
-        simple_table_page("inventory", "11 维库存余额", "inventoryBalance", "R-inventoryBalance", ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "defectiveQty", "negativeDebtQty", "costStatus", "status"], ["inventoryBalance.inspect-matrix"], toolbar=["audit-ledger-health"]),
+        simple_table_page(
+            "inventory", "11 维库存余额", "inventoryBalance", "R-inventoryBalance",
+            ["balanceKey", "warehouseId", "skuId", "binCode", "onHandGood", "reservedQty", "availableQty", "defectiveQty", "negativeDebtQty", "costStatus", "status"],
+            ["inventoryBalance.inspect-matrix"], toolbar=["audit-ledger-health"],
+            extra_thresholds={"negativeDebtQty": [{"min": 1, "tone": "danger", "label": "负库存欠货"}]},
+        ),
         simple_table_page("ledgers", "不可变库存流水", "inventoryLedger", "R-inventoryLedger", ["ledgerNo", "warehouseId", "skuId", "bucket", "deltaQty", "balanceAfter", "refType", "refCode", "bizDate"]),
         simple_table_page("opening", "期初建账", "openingStockBatch", "R-openingStockBatch", ["batchNo", "storeId", "warehouseId", "bizDate", "status"], ["openingStockBatch.commit", "openingStockBatch.cancel"], detail_page="opening-detail", create_page="opening-create"),
         detail_page(
@@ -2615,7 +3021,12 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             ["batchNo", "storeId", "warehouseId", "bizDate", "notes", "status"],
             ["openingStockBatch.commit", "openingStockBatch.cancel"],
             [
-                {"key": "related-opening-lines", "ds": "R-openingStockLine", "entity": "openingStockLine", "relationField": "batchId", "createPage": "opening-line-create", "createPrefill": ["batchId"], "pres": cents_presentation([("unitCostCents", "期初单位成本")])},
+                {
+                    "key": "related-opening-lines", "ds": "R-openingStockLine", "entity": "openingStockLine", "relationField": "batchId",
+                    "createPage": "opening-line-create", "createPrefill": ["batchId"],
+                    "cents": [("unitCostCents", "期初单位成本")],
+                    "inlineEdit": {"enabled": True, "fields": ["lineKey", "skuId", "binCode", "qty", "unitCostCents"], "parentStateField": "status", "editableParentStates": ["draft"], "allowCreate": True},
+                },
             ],
         ),
         create_form_page("opening-create", "新建期初批次", "openingStockBatch", ["O-store", "O-warehouse"], [{"title": "批次信息", "fields": ["storeId", "warehouseId", "bizDate", "notes"]}], readonly_fields=["version", "batchNo", "status"]),
@@ -2635,7 +3046,10 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
                         "actions": ["purchaseOrder.confirm", "purchaseOrder.close", "purchaseOrder.cancel"],
                         "createPage": "po-create", "detailPage": "po-detail",
                     },
-                    "presentation": cents_presentation([("totalAmountCents", "确认总额"), ("settledCents", "已核销")]),
+                    "presentation": rich_pres(
+                        ["poNo", "storeId", "warehouseId", "supplierId", "orderType", "bizDate", "totalAmountCents", "settledCents", "status"],
+                        [("totalAmountCents", "确认总额"), ("settledCents", "已核销")],
+                    ),
                 },
                 {
                     "key": "po-board", "type": "grouped-board", "dataSources": ["R-purchaseOrder-board", "G-po-board"],
@@ -2648,7 +3062,7 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
                     "presentation": {
                         "board": {
                             "columns": 4, "minWidth": 220, "itemView": "cards",
-                            "cardTitleField": "poNo", "cardFields": ["supplierId", "totalAmountCents", "settledCents"],
+                            "cardTitleField": "poNo", "cardFields": ["supplierId", "bizDate", "totalAmountCents"],
                             "groupLabels": {"draft": "草稿", "confirmed": "已确认", "closed": "已结单", "cancelled": "已取消"},
                             "hideEmptyGroups": False,
                         }
@@ -2662,12 +3076,17 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             ["poNo", "storeId", "warehouseId", "supplierId", "orderType", "paymentTerms", "bizDate", "totalAmountCents", "settledCents", "status"],
             ["purchaseOrder.confirm", "purchaseOrder.close", "purchaseOrder.cancel"],
             [
-                {"key": "related-po-lines", "ds": "R-purchaseLine", "entity": "purchaseLine", "relationField": "purchaseOrderId", "actions": ["purchaseLine.patch-unit-price"], "createPage": "po-line-create", "createPrefill": ["purchaseOrderId"], "pres": cents_presentation([("unitPriceCents", "进价"), ("lineAmountCents", "行金额")])},
+                {
+                    "key": "related-po-lines", "ds": "R-purchaseLine", "entity": "purchaseLine", "relationField": "purchaseOrderId",
+                    "actions": ["purchaseLine.patch-unit-price"], "createPage": "po-line-create", "createPrefill": ["purchaseOrderId"],
+                    "cents": [("unitPriceCents", "进价"), ("lineAmountCents", "行金额")],
+                    "inlineEdit": {"enabled": True, "fields": ["lineKey", "lineMode", "skuId", "description", "orderedQty", "unitPriceCents", "costStatus"], "parentStateField": "status", "editableParentStates": ["draft"], "allowCreate": True},
+                },
             ],
-            cents_presentation([("totalAmountCents", "确认总额"), ("settledCents", "已核销")]),
+            [("totalAmountCents", "确认总额"), ("settledCents", "已核销")],
         ),
         create_form_page("po-create", "新建采购单", "purchaseOrder", ["O-store", "O-warehouse", "O-party"], [{"title": "采购单头", "fields": ["storeId", "warehouseId", "supplierId", "orderType", "paymentTerms", "bizDate"]}], readonly_fields=["version", "poNo", "status"]),
-        simple_table_page("purchase-lines", "采购明细与补价", "purchaseLine", "R-purchaseLine", ["lineKey", "purchaseOrderId", "lineMode", "skuId", "orderedQty", "receivedQty", "unitPriceCents", "costStatus"], ["purchaseLine.patch-unit-price"], create_page="po-line-create", pres=cents_presentation([("unitPriceCents", "进价")])),
+        simple_table_page("purchase-lines", "采购明细与补价", "purchaseLine", "R-purchaseLine", ["lineKey", "purchaseOrderId", "lineMode", "skuId", "orderedQty", "receivedQty", "unitPriceCents", "costStatus"], ["purchaseLine.patch-unit-price"], create_page="po-line-create", cents=[("unitPriceCents", "进价")]),
         create_form_page("po-line-create", "新增采购明细", "purchaseLine", ["O-purchaseOrder", "O-skuItem"], [{"title": "明细行", "fields": ["lineKey", "purchaseOrderId", "lineMode", "skuId", "description", "orderedQty", "unitPriceCents"]}], prefill=["purchaseOrderId"], pres=cents_presentation([("unitPriceCents", "进价")])),
         simple_table_page("receipts", "收货整批分款", "receiptBatch", "R-receiptBatch", ["batchNo", "purchaseOrderId", "storeId", "warehouseId", "actualArrivedQty", "bizDate", "status"], ["receiptBatch.allocate", "receiptBatch.close-batch"], detail_page="receipt-detail", create_page="receipt-create"),
         detail_page(
@@ -2675,12 +3094,24 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             ["batchNo", "purchaseOrderId", "storeId", "warehouseId", "actualArrivedQty", "bizDate", "status"],
             ["receiptBatch.allocate", "receiptBatch.close-batch"],
             [
-                {"key": "related-allocs", "ds": "R-receiptAllocation", "entity": "receiptAllocation", "relationField": "receiptBatchId", "createPage": "receipt-alloc-create", "createPrefill": ["receiptBatchId"], "pres": cents_presentation([("unitCostCents", "单位成本")])},
+                {
+                    "key": "related-allocs", "ds": "R-receiptAllocation", "entity": "receiptAllocation", "relationField": "receiptBatchId",
+                    "createPage": "receipt-alloc-create", "createPrefill": ["receiptBatchId"],
+                    "cents": [("unitCostCents", "单位成本")],
+                    "inlineEdit": {
+                        "enabled": True,
+                        "fields": ["allocKey", "purchaseLineId", "spuId", "skuId", "allocStatus", "qty", "unitCostCents"],
+                        "parentStateField": "status",
+                        "editableParentStates": ["open", "partial"],
+                        "allowCreate": True,
+                        "optionCascades": sku_cascade,
+                    },
+                },
             ],
         ),
         create_form_page("receipt-create", "新建收货批次", "receiptBatch", ["O-purchaseOrder", "O-store", "O-warehouse"], [{"title": "收货信息", "fields": ["purchaseOrderId", "storeId", "warehouseId", "actualArrivedQty", "bizDate"]}], readonly_fields=["version", "batchNo", "status"]),
-        create_form_page("receipt-alloc-create", "新增分款明细", "receiptAllocation", ["O-receiptBatch", "O-purchaseLine", "O-spuStyle", "O-skuItem"], [{"title": "分款信息", "fields": ["allocKey", "receiptBatchId", "purchaseLineId", "spuId", "skuId", "allocStatus", "qty", "unitCostCents"]}], prefill=["receiptBatchId"], pres=cents_presentation([("unitCostCents", "单位成本")])),
-        simple_table_page("costs", "SKU 成本台账", "skuCostLedger", "R-skuCostLedger", ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"], pres=cents_presentation([("unitCostCents", "批次单价"), ("movingAvgCostCents", "移动加权价"), ("adjustmentDeltaCents", "差异调整额")])),
+        create_form_page("receipt-alloc-create", "新增分款明细", "receiptAllocation", ["O-receiptBatch", "O-purchaseLine", "O-spuStyle", "O-skuItem"], [{"title": "分款信息", "fields": ["allocKey", "receiptBatchId", "purchaseLineId", "spuId", "skuId", "allocStatus", "qty", "unitCostCents"]}], prefill=["receiptBatchId"], cascades=sku_cascade, pres=cents_presentation([("unitCostCents", "单位成本")])),
+        simple_table_page("costs", "SKU 成本台账", "skuCostLedger", "R-skuCostLedger", ["entryNo", "warehouseId", "skuId", "costStatus", "unitCostCents", "movingAvgCostCents", "adjustmentDeltaCents", "refCode", "bizDate"], cents=[("unitCostCents", "批次单价"), ("movingAvgCostCents", "移动加权价"), ("adjustmentDeltaCents", "差异调整额")]),
         # Sales & Shipments & After-sales & Payments
         {
             "key": "sales", "title": "销售订单看板", "routes": ["/sales"], "navigation": True,
@@ -2696,7 +3127,10 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
                         "actions": ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.mark-partial-shipped", "salesOrder.mark-shipped", "salesOrder.complete", "salesOrder.cancel"],
                         "createPage": "so-create", "detailPage": "so-detail",
                     },
-                    "presentation": cents_presentation([("grossAmountCents", "折前总额"), ("headerDiscountCents", "整单优惠"), ("settledCents", "已核销")]),
+                    "presentation": rich_pres(
+                        ["soNo", "storeId", "warehouseId", "customerId", "bizDate", "grossAmountCents", "headerDiscountCents", "settledCents", "status"],
+                        [("grossAmountCents", "折前总额"), ("headerDiscountCents", "整单优惠"), ("settledCents", "已核销")],
+                    ),
                 },
                 {
                     "key": "so-board", "type": "grouped-board", "dataSources": ["R-salesOrder-board", "G-sales-board"],
@@ -2709,7 +3143,7 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
                     "presentation": {
                         "board": {
                             "columns": 4, "minWidth": 220, "itemView": "cards",
-                            "cardTitleField": "soNo", "cardFields": ["customerId", "grossAmountCents", "settledCents"],
+                            "cardTitleField": "soNo", "cardFields": ["customerId", "bizDate", "grossAmountCents"],
                             "groupLabels": {"draft": "草稿", "parked": "挂单", "confirmed": "已占货", "partial_shipped": "部分发货", "shipped": "已发货", "completed": "已完结", "cancelled": "已取消"},
                             "hideEmptyGroups": False,
                         }
@@ -2723,9 +3157,14 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             ["soNo", "storeId", "warehouseId", "customerId", "orderSource", "splitShipPolicy", "bizDate", "grossAmountCents", "headerDiscountCents", "settledCents", "shipContactName", "shipPhone", "shipFullAddress", "shipNote", "status"],
             ["salesOrder.preview-quote", "salesOrder.park", "salesOrder.confirm", "salesOrder.mark-partial-shipped", "salesOrder.mark-shipped", "salesOrder.complete", "salesOrder.cancel"],
             [
-                {"key": "related-so-lines", "ds": "R-salesLine", "entity": "salesLine", "relationField": "salesOrderId", "createPage": "so-line-create", "createPrefill": ["salesOrderId"], "pres": cents_presentation([("dealPriceCents", "成交单价"), ("lineSubtotalCents", "折前小计"), ("allocatedNetCents", "分摊净额")])},
+                {
+                    "key": "related-so-lines", "ds": "R-salesLine", "entity": "salesLine", "relationField": "salesOrderId",
+                    "createPage": "so-line-create", "createPrefill": ["salesOrderId"],
+                    "cents": [("dealPriceCents", "成交单价"), ("lineSubtotalCents", "折前小计"), ("allocatedNetCents", "分摊净额")],
+                    "inlineEdit": {"enabled": True, "fields": ["lineKey", "skuId", "qty", "listPriceCents", "dealPriceCents", "isGift", "isDropship"], "parentStateField": "status", "editableParentStates": ["draft", "parked"], "allowCreate": True},
+                },
             ],
-            cents_presentation([("grossAmountCents", "折前总额"), ("headerDiscountCents", "整单优惠"), ("settledCents", "已核销")]),
+            [("grossAmountCents", "折前总额"), ("headerDiscountCents", "整单优惠"), ("settledCents", "已核销")],
         ),
         create_form_page("so-create", "新建销售单", "salesOrder", ["O-store", "O-warehouse", "O-party"], [{"title": "基本与地址快照", "fields": ["storeId", "warehouseId", "customerId", "orderSource", "splitShipPolicy", "bizDate", "headerDiscountCents", "shipContactName", "shipPhone", "shipFullAddress", "shipNote"]}], readonly_fields=["version", "soNo", "status"], pres=cents_presentation([("headerDiscountCents", "整单优惠")])),
         create_form_page("so-line-create", "新增销售明细", "salesLine", ["O-salesOrder", "O-skuItem"], [{"title": "销售明细行", "fields": ["lineKey", "salesOrderId", "skuId", "qty", "listPriceCents", "dealPriceCents", "isGift", "isDropship"]}], prefill=["salesOrderId"], pres=cents_presentation([("listPriceCents", "标价"), ("dealPriceCents", "成交单价")])),
@@ -2735,33 +3174,47 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
             ["shipmentNo", "storeId", "warehouseId", "carrier", "trackingNo", "estFreightCents", "actualFreightCents", "freightPayer", "isDropship", "bizDate", "status"],
             ["shipment.pack", "shipment.dispatch", "shipment.sign"],
             [
-                {"key": "related-shipment-items", "ds": "R-shipmentItem", "entity": "shipmentItem", "relationField": "shipmentId", "createPage": "shipment-item-create", "createPrefill": ["shipmentId"]},
+                {
+                    "key": "related-shipment-items", "ds": "R-shipmentItem", "entity": "shipmentItem", "relationField": "shipmentId",
+                    "createPage": "shipment-item-create", "createPrefill": ["shipmentId"],
+                    "inlineEdit": {"enabled": True, "fields": ["itemKey", "salesLineId", "qty"], "parentStateField": "status", "editableParentStates": ["picking"], "allowCreate": True},
+                },
             ],
-            cents_presentation([("estFreightCents", "预估运费"), ("actualFreightCents", "实付运费")]),
+            [("estFreightCents", "预估运费"), ("actualFreightCents", "实付运费")],
         ),
         create_form_page("shipment-create", "新建出库包裹", "shipment", ["O-store", "O-warehouse"], [{"title": "包裹信息", "fields": ["storeId", "warehouseId", "carrier", "trackingNo", "estFreightCents", "actualFreightCents", "freightPayer", "isDropship", "bizDate"]}], readonly_fields=["version", "shipmentNo", "status"], pres=cents_presentation([("estFreightCents", "预估运费"), ("actualFreightCents", "实付运费")])),
         create_form_page("shipment-item-create", "添加包裹内件", "shipmentItem", ["O-shipment", "O-salesLine"], [{"title": "内件明细", "fields": ["itemKey", "shipmentId", "salesLineId", "qty"]}], prefill=["shipmentId"]),
-        simple_table_page("after-sales", "售后退换", "afterSalesOrder", "R-afterSalesOrder", ["asNo", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents"], ["afterSalesOrder.await-return", "afterSalesOrder.inspect-goods", "afterSalesOrder.close"], detail_page="as-detail", create_page="as-create", pres=cents_presentation([("internalOffsetCents", "换货抵扣"), ("refundDueCents", "应退净额"), ("refundPaidCents", "实退金额")])),
+        simple_table_page("after-sales", "售后退换", "afterSalesOrder", "R-afterSalesOrder", ["asNo", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents"], ["afterSalesOrder.await-return", "afterSalesOrder.inspect-goods", "afterSalesOrder.close"], detail_page="as-detail", create_page="as-create", cents=[("internalOffsetCents", "换货抵扣"), ("refundDueCents", "应退净额"), ("refundPaidCents", "实退金额")]),
         detail_page(
             "as-detail", "售后单详情", "afterSalesOrder", "D-afterSalesOrder",
             ["asNo", "storeId", "warehouseId", "originSalesOrderId", "afterSalesType", "bizDate", "goodsStatus", "financeStatus", "internalOffsetCents", "refundDueCents", "refundPaidCents", "requireReceiveFirst"],
             ["afterSalesOrder.await-return", "afterSalesOrder.inspect-goods", "afterSalesOrder.close"],
             [
-                {"key": "related-as-lines", "ds": "R-afterSaleLine", "entity": "afterSaleLine", "relationField": "afterSalesOrderId", "createPage": "as-line-create", "createPrefill": ["afterSalesOrderId"], "pres": cents_presentation([("unitRefundCents", "退换单价"), ("lineRefundCents", "行退换额")])},
+                {
+                    "key": "related-as-lines", "ds": "R-afterSaleLine", "entity": "afterSaleLine", "relationField": "afterSalesOrderId",
+                    "createPage": "as-line-create", "createPrefill": ["afterSalesOrderId"],
+                    "cents": [("unitRefundCents", "退换单价"), ("lineRefundCents", "行退换额")],
+                    "inlineEdit": {"enabled": True, "fields": ["lineKey", "direction", "originSalesLineId", "skuId", "qty", "unitRefundCents", "inspectCondition"], "parentStateField": "goodsStatus", "editableParentStates": ["requested", "awaiting_return"], "allowCreate": True},
+                },
             ],
-            cents_presentation([("internalOffsetCents", "换货抵扣"), ("refundDueCents", "应退净额"), ("refundPaidCents", "实退金额")]),
+            [("internalOffsetCents", "换货抵扣"), ("refundDueCents", "应退净额"), ("refundPaidCents", "实退金额")],
         ),
         create_form_page("as-create", "新建售后单", "afterSalesOrder", ["O-store", "O-warehouse", "O-salesOrder"], [{"title": "售后申请", "fields": ["storeId", "warehouseId", "originSalesOrderId", "afterSalesType", "bizDate", "requireReceiveFirst"]}], readonly_fields=["version", "asNo", "goodsStatus", "financeStatus"]),
         create_form_page("as-line-create", "新增售后明细", "afterSaleLine", ["O-afterSalesOrder", "O-salesLine", "O-skuItem"], [{"title": "退换明细行", "fields": ["lineKey", "afterSalesOrderId", "direction", "originSalesLineId", "skuId", "qty", "unitRefundCents", "inspectCondition"]}], prefill=["afterSalesOrderId"], pres=cents_presentation([("unitRefundCents", "退换单价")])),
-        simple_table_page("payments", "收付款凭证", "paymentVoucher", "R-paymentVoucher", ["voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "status"], ["paymentVoucher.confirm", "paymentVoucher.reverse"], detail_page="pay-detail", create_page="pay-create", pres=cents_presentation([("amountCents", "凭证金额"), ("unallocatedCents", "未分配额")])),
+        simple_table_page("payments", "收付款凭证", "paymentVoucher", "R-paymentVoucher", ["voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "status"], ["paymentVoucher.confirm", "paymentVoucher.reverse"], detail_page="pay-detail", create_page="pay-create", cents=[("amountCents", "凭证金额"), ("unallocatedCents", "未分配额")]),
         detail_page(
             "pay-detail", "收付款凭证详情", "paymentVoucher", "D-paymentVoucher",
             ["voucherNo", "storeId", "partyId", "direction", "channel", "amountCents", "unallocatedCents", "bizDate", "evidenceUri", "externalPayRef", "status"],
             ["paymentVoucher.confirm", "paymentVoucher.reverse"],
             [
-                {"key": "related-settlements", "ds": "R-arApSettlement", "entity": "arApSettlement", "relationField": "voucherId", "createPage": "settlement-create", "createPrefill": ["voucherId"], "pres": cents_presentation([("settledCents", "核销金额")])},
+                {
+                    "key": "related-settlements", "ds": "R-arApSettlement", "entity": "arApSettlement", "relationField": "voucherId",
+                    "createPage": "settlement-create", "createPrefill": ["voucherId"],
+                    "cents": [("settledCents", "核销金额")],
+                    "inlineEdit": {"enabled": True, "fields": ["settlementNo", "targetType", "salesOrderId", "purchaseOrderId", "afterSalesOrderId", "settledCents", "bizDate"], "parentStateField": "status", "editableParentStates": ["draft"], "allowCreate": True},
+                },
             ],
-            cents_presentation([("amountCents", "凭证金额"), ("unallocatedCents", "未分配额")]),
+            [("amountCents", "凭证金额"), ("unallocatedCents", "未分配额")],
         ),
         create_form_page("pay-create", "新建收付款凭证", "paymentVoucher", ["O-store", "O-party"], [{"title": "凭证信息", "fields": ["storeId", "partyId", "direction", "channel", "amountCents", "bizDate", "evidenceUri", "externalPayRef"]}], readonly_fields=["version", "voucherNo", "status"], pres=cents_presentation([("amountCents", "凭证金额")])),
         create_form_page("settlement-create", "新增核销明细", "arApSettlement", ["O-paymentVoucher", "O-salesOrder", "O-purchaseOrder", "O-afterSalesOrder"], [{"title": "核销关联", "fields": ["settlementNo", "voucherId", "targetType", "salesOrderId", "purchaseOrderId", "afterSalesOrderId", "settledCents", "isInternalOffset", "bizDate"]}], prefill=["voucherId"], pres=cents_presentation([("settledCents", "核销金额")])),
@@ -2797,6 +3250,7 @@ def build_pages(entities: list[dict[str, Any]]) -> dict[str, Any]:
         "applicationUuid": APP_UUID,
         "modelRevision": MODEL_REVISION,
         "defaultPage": "overview",
+        "timezone": "Asia/Shanghai",
         "navigationMode": "tree",
         "navigation": navigation,
         "pages": [{"key": pg["key"], "path": f"pages/{pg['key']}.json"} for pg in pages],
@@ -3052,7 +3506,7 @@ def main() -> None:
         "purpose": "apparel-retail-wholesale-erp-core-phase1",
         "businessReady": False,
         "liveValidation": "not-run",
-        "scope": "phase1-single-model-app-p01-p15-contract",
+        "scope": "phase1-single-model-app-magicplatform-latest",
     }
     (DEF_DIR / "profile.json").write_text(pretty_json(profile), encoding="utf-8")
 
@@ -3072,8 +3526,8 @@ def main() -> None:
         "sourceReady": True,
         "liveValidation": "not-run",
         "limitations": [
-            "offline validation and Go block simulation are not database or Live magicPlatform acceptance",
-            "strict P-01..P-15 JSON contract used; MP-02..MP-08 JSON fields deferred until verified from magicBase/magicRunner source",
+            "offline validation, magicRunner@59cce0d3 import/build verification, and Go block simulation are not real PostgreSQL or Live magicPlatform acceptance",
+            "aligned with magicRunner@59cce0d3 and magicBase@2e4ed44 MP-02..MP-08 contracts (budgetTier batch, fileRefs, inlineEdit, action serviceExpose, conditional checks, observation usage scene)",
             "single model app Phase 1 baseline; field-level cost isolation requires dual-app split or BFF",
         ],
     }

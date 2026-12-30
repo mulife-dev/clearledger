@@ -311,6 +311,14 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:confirm",
+        "enabled": true
+      },
+      {
+        "key": "action:disable",
+        "enabled": true
       }
     ]
   },

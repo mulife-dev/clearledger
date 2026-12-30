@@ -16,4 +16,8 @@
 | `shipment` | `picking` | `pack`, `dispatch`, `sign` | 打包、拆/合包出库+级联销售状态+打印快照、签收 |
 | `afterSalesOrder` | `requested` | `await-return`, `inspect-goods`, `close` | 货态/款态解耦，同价换货零现金（`goodsStatus` 由状态机推进，不在脚本字段中直接覆盖） |
 | `paymentVoucher` | `draft` | `confirm`, `reverse` | 确认核销与红字反向冲销行（禁删除） |
-| 应用级 (`appActions`) | — | `audit-ledger-health` | 只读账实健康巡检 |
+| 应用级 (`appActions`) | — | `audit-ledger-health` | 只读账实健康巡检（`budgetTier: "batch"`，扫描 `inventoryBalance`/`purchaseLine`/`receiptBatch`/`afterSalesOrder`） |
+
+## `MP-02` 与 `MP-05` 动作契约
+- **分档预算**：过账与巡检动作（`openingStockBatch.commit`、`purchaseOrder.confirm`、`receiptBatch.allocate`/`close-batch`、`salesOrder.preview-quote`/`confirm`/`cancel`、`shipment.dispatch`、`afterSalesOrder.inspect-goods`、`paymentVoucher.confirm`/`reverse`、`audit-ledger-health`）声明 `budgetTier: "batch"`（`timeoutMs: 3000`, `maxReadQueries: 32`, `maxReadPageSize: 200`, `maxMutations: 200`）；单行/轻量动作（`purchaseLine.patch-unit-price`、`skuItem.change-barcode`、`inventoryBalance.inspect-matrix`）保持 `default` 档。
+- **服务暴露**：全部 33 项实体动作在所属实体的 `serviceExpose.capabilities` 中显式声明 `action:<key>`，并由脚本通过 `output["error"]` 返回规范化业务错误码。

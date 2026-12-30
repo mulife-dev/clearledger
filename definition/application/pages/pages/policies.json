@@ -36,6 +36,31 @@
         ],
         "createPage": "policy-form",
         "editorPage": "policy-form"
+      },
+      "presentation": {
+        "fields": [
+          {
+            "field": "allowNegativeStock",
+            "booleanLabels": {
+              "true": "是",
+              "false": "否"
+            }
+          },
+          {
+            "field": "preferMemoryPrice",
+            "booleanLabels": {
+              "true": "是",
+              "false": "否"
+            }
+          },
+          {
+            "field": "enableDailyClosing",
+            "booleanLabels": {
+              "true": "是",
+              "false": "否"
+            }
+          }
+        ]
       }
     }
   ],

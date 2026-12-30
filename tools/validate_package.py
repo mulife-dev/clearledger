@@ -30,6 +30,15 @@ VALID_SCALARS = {"string", "int64", "float64", "boolean", "datetime"}
 VALID_CONSTRAINT_TOKENS = {"req", "max", "min", "range", "in", "re", "ro", "wo"}
 ALLOWED_MUTATION_OPS = {"insert", "update", "adjust", "action"}
 VALID_ENTRY_KINDS = {"", "main", "support", "embedded"}
+VALID_CRUD_CAPS = {"query", "get", "create", "update", "delete"}
+VALID_FILE_MIME_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
+VALID_UNAUTHORIZED_BEHAVIORS = {"", "placeholder", "hide"}
+MAX_FILE_REF_BYTES = 20 * 1024 * 1024
+BUILTIN_PERM_BY_COMPONENT = {
+    "instance-todos": "builtin-todos.read",
+    "record-audit-log": "builtin-operation-logs.read",
+    "instance-counters": "builtin-counters.read",
+}
 
 # Fields where numeric zero or empty is valid and MUST NOT carry req.
 ZERO_ALLOWED_FIELDS = {
@@ -304,7 +313,7 @@ def validate() -> list[str]:
                     if not (ft["isPtr"] and ft["name"] in {"float32", "float64"}):
                         fail(errors, f"{name}.anyNonNull: field {gf!r} must be nullable float32/float64")
 
-        valid_check_ops = {"lt", "lte", "notNull", "null", "nonBlank"}
+        valid_check_ops = {"lt", "lte", "eqAdd", "eqSub", "matches", "notNull", "null", "nonBlank"}
         for chk in wr.get("checks", []):
             op = chk.get("operator")
             cf = chk.get("field")
@@ -314,9 +323,39 @@ def validate() -> list[str]:
                 fail(errors, f"{name}.checks.{chk.get('key')}: missing field {cf!r}")
             if op in {"lt", "lte"} and chk.get("otherField") not in fmap:
                 fail(errors, f"{name}.checks.{chk.get('key')}: missing otherField {chk.get('otherField')!r}")
+            if op in {"eqAdd", "eqSub"}:
+                for rk in ("otherField", "rightField"):
+                    if chk.get(rk) not in fmap:
+                        fail(errors, f"{name}.checks.{chk.get('key')}: missing {rk} {chk.get(rk)!r}")
+            if op == "matches":
+                pat = chk.get("pattern", "")
+                try:
+                    re.compile(pat)
+                except re.error as exc:
+                    fail(errors, f"{name}.checks.{chk.get('key')}: invalid regex {pat!r}: {exc}")
             when = chk.get("when")
             if when and when.get("field") not in fmap:
                 fail(errors, f"{name}.checks.{chk.get('key')}: missing when.field {when.get('field')!r}")
+
+        for fr in wr.get("fileRefs", []):
+            ff = fr.get("field")
+            if ff not in fmap:
+                fail(errors, f"{name}.fileRefs: missing field {ff!r}")
+            else:
+                fobj = fmap[ff]
+                if fobj["type"]["name"] != "string" or fobj["type"]["name"] in entities:
+                    fail(errors, f"{name}.fileRefs.{ff}: must be scalar string field")
+                if "detail" not in fobj["spec"].get("viewDeclare", []):
+                    fail(errors, f"{name}.fileRefs.{ff}: must include detail viewDeclare")
+                ftoks = [t.split("=")[0] for t in fobj["spec"].get("constraint", "").split(",") if t]
+                if "ro" in ftoks or "wo" in ftoks:
+                    fail(errors, f"{name}.fileRefs.{ff}: must be writable (no ro/wo)")
+            mb = fr.get("maxBytes", 0)
+            if not isinstance(mb, int) or mb <= 0 or mb > MAX_FILE_REF_BYTES:
+                fail(errors, f"{name}.fileRefs.{ff}: maxBytes {mb!r} out of range (1..{MAX_FILE_REF_BYTES})")
+            cts = fr.get("allowedContentTypes") or []
+            if not cts or any(ct not in VALID_FILE_MIME_TYPES for ct in cts):
+                fail(errors, f"{name}.fileRefs.{ff}: invalid allowedContentTypes {cts!r}")
 
         state_cfg = wr.get("state")
         valid_states = set()
@@ -354,6 +393,18 @@ def validate() -> list[str]:
                     if act.get(forbidden_k):
                         fail(errors, f"{name}.{akey}: direct script action forbids {forbidden_k!r}")
             if eff:
+                btier = eff.get("budgetTier", "")
+                if btier not in {"", "default", "batch"}:
+                    fail(errors, f"{name}.{akey}: invalid budgetTier {btier!r}")
+                cap_t, cap_q, cap_p, cap_m = (3000, 32, 200, 200) if btier == "batch" else (1000, 16, 100, 64)
+                if eff.get("timeoutMs", 0) > cap_t:
+                    fail(errors, f"{name}.{akey}: timeoutMs exceeds {btier or 'default'} cap {cap_t}")
+                if eff.get("maxReadQueries", 0) > cap_q:
+                    fail(errors, f"{name}.{akey}: maxReadQueries exceeds {btier or 'default'} cap {cap_q}")
+                if eff.get("maxReadPageSize", 0) > cap_p:
+                    fail(errors, f"{name}.{akey}: maxReadPageSize exceeds {btier or 'default'} cap {cap_p}")
+                if eff.get("maxMutations", 0) > cap_m:
+                    fail(errors, f"{name}.{akey}: maxMutations exceeds {btier or 'default'} cap {cap_m}")
                 if eff["scriptKey"] not in block_keys:
                     fail(errors, f"{name}.{akey}: unknown scriptKey {eff['scriptKey']}")
                 for rent in eff.get("allowedReadEntities", []):
@@ -382,6 +433,19 @@ def validate() -> list[str]:
                         elif wf in protected_fields[wn]:
                             fail(errors, f"{name}.{akey}: writeTarget field {wn}.{wf} is system/state-managed and forbidden")
 
+        # MP-05 serviceExpose action:* coverage
+        se_caps = {c["key"]: bool(c.get("enabled")) for c in (ent.get("serviceExpose") or {}).get("capabilities", [])}
+        for akey in declared_action_keys[name]:
+            if not se_caps.get(f"action:{akey}"):
+                fail(errors, f"{name}.serviceExpose: missing enabled action:{akey}")
+        for cap_k in se_caps:
+            if cap_k.startswith("action:"):
+                ak = cap_k.split(":", 1)[1]
+                if ak not in declared_action_keys[name]:
+                    fail(errors, f"{name}.serviceExpose: undeclared action capability {cap_k!r}")
+            elif cap_k not in VALID_CRUD_CAPS:
+                fail(errors, f"{name}.serviceExpose: unknown capability {cap_k!r}")
+
     # 4. Validate metadata CAS authorization & SHA-256 role keys
     auth = meta["authorization"]
     meta_eas = {(x["entity"], x["action"]) for x in auth.get("entityActions", [])}
@@ -403,6 +467,8 @@ def validate() -> list[str]:
         "application-operation-logs-reader", "application-counters-reader", "application-todos-reader",
     }
     for tmpl in auth.get("templates", []):
+        if tmpl.get("key") == "observation-ops" and tmpl.get("scene") != "usage":
+            fail(errors, f"Template observation-ops must use scene='usage', got {tmpl.get('scene')!r}")
         for rk in tmpl.get("roleKeys", []):
             if rk.startswith("entity-action-"):
                 if rk not in expected_ea_roles:
@@ -419,6 +485,12 @@ def validate() -> list[str]:
 
     for aa in meta.get("actions", []):
         eff = aa.get("scriptEffect", {})
+        btier = eff.get("budgetTier", "")
+        if btier not in {"", "default", "batch"}:
+            fail(errors, f"AppAction {aa['key']}: invalid budgetTier {btier!r}")
+        cap_t, cap_q, cap_p, cap_m = (3000, 32, 200, 200) if btier == "batch" else (1000, 16, 100, 64)
+        if eff.get("timeoutMs", 0) > cap_t or eff.get("maxReadQueries", 0) > cap_q or eff.get("maxReadPageSize", 0) > cap_p or eff.get("maxMutations", 0) > cap_m:
+            fail(errors, f"AppAction {aa['key']}: scriptEffect budget exceeds {btier or 'default'} cap")
         if eff.get("scriptKey") not in block_keys:
             fail(errors, f"AppAction {aa['key']}: unknown scriptKey {eff.get('scriptKey')}")
         if eff.get("writeTargets"):
@@ -433,6 +505,8 @@ def validate() -> list[str]:
     pages_index = json.loads((PAGE_DIR / "index.json").read_text(encoding="utf-8"))
     if pages_index.get("schemaVersion") != "magic.application-ui/v1":
         fail(errors, "Invalid pages schemaVersion")
+    if pages_index.get("timezone") != "Asia/Shanghai":
+        fail(errors, f"Expected pages.timezone='Asia/Shanghai', got {pages_index.get('timezone')!r}")
 
     pages_list: list[dict[str, Any]] = []
     for pe in pages_index.get("pages", []):
@@ -490,16 +564,37 @@ def validate() -> list[str]:
     covered_entities: set[str] = set()
     wired_actions: set[tuple[str, str]] = set()
     forms_by_ent: dict[str, list[tuple[str, str]]] = {}
+    mounted_builtin_perms: set[str] = set()
     for pg in pages_list:
         for ta in pg.get("toolbarActions", []):
             if ta not in meta_aas:
                 fail(errors, f"Page {pg['key']}: unknown toolbarAction {ta}")
+        parent_ds_fields: set[str] = set()
+        for c0 in pg.get("components", []):
+            for dsk in c0.get("dataSources", []):
+                ds0 = ds_map.get(dsk)
+                if ds0 and ds0.get("mode") == "detail":
+                    parent_ds_fields.update(ds0.get("fields", []))
         for comp in pg.get("components", []):
             ctype = comp.get("type")
+            if ctype in BUILTIN_PERM_BY_COMPONENT:
+                mounted_builtin_perms.add(BUILTIN_PERM_BY_COMPONENT[ctype])
             for dsk in comp.get("dataSources", []):
                 if dsk not in ds_map:
                     fail(errors, f"Page {pg['key']}.{comp['key']}: unknown dataSource {dsk}")
             props = comp.get("properties", {})
+            ub = props.get("unauthorizedBehavior", "")
+            if ub not in VALID_UNAUTHORIZED_BEHAVIORS:
+                fail(errors, f"Page {pg['key']}.{comp['key']}: invalid unauthorizedBehavior {ub!r}")
+            if ctype == "time-series-chart" and (comp.get("presentation") or {}).get("fields"):
+                fail(errors, f"Page {pg['key']}.{comp['key']}: time-series-chart forbids presentation.fields")
+            if ctype == "entity-table" and comp.get("dataSources"):
+                ds_obj = ds_map.get(comp["dataSources"][0])
+                if ds_obj:
+                    want_filters = [f["field"] for f in ds_obj.get("filters", [])]
+                    got_filters = props.get("filters", [])
+                    if got_filters != want_filters:
+                        fail(errors, f"Page {pg['key']}.{comp['key']}: filters {got_filters} != dataSource {ds_obj['key']} filters {want_filters}")
             ent_path = props.get("entity")
             ent_name = ent_path.split("/")[-1] if ent_path else None
             if ent_path:
@@ -560,6 +655,27 @@ def validate() -> list[str]:
                     for pf in props.get("createPrefill", []):
                         if not all(k in pf for k in ("field", "from", "path")):
                             fail(errors, f"Page {pg['key']}.{comp['key']}: related-records createPrefill item missing field/from/path")
+                    ie = props.get("inlineEdit")
+                    if ie and ie.get("enabled"):
+                        ie_fields = ie.get("fields") or []
+                        if not (1 <= len(ie_fields) <= 24):
+                            fail(errors, f"Page {pg['key']}.{comp['key']}: inlineEdit.fields must contain 1..24 fields")
+                        if not (ie.get("allowCreate") or ie.get("allowUpdate") or ie.get("allowDelete")):
+                            fail(errors, f"Page {pg['key']}.{comp['key']}: inlineEdit must enable at least one of allowCreate/allowUpdate/allowDelete")
+                        ev_obj = ev_entries.get(ent_path) or {}
+                        ev_field_names = {f["name"] for f in ev_obj.get("fields", [])}
+                        ds_field_names: set[str] = set()
+                        for dsk in comp.get("dataSources", []):
+                            ds_field_names.update((ds_map.get(dsk) or {}).get("fields", []))
+                        for ief in ie_fields:
+                            if ief in {"id", "namespace", rel_f}:
+                                fail(errors, f"Page {pg['key']}.{comp['key']}: inlineEdit forbids {ief!r}")
+                            if ief not in ev_field_names or ief not in ds_field_names:
+                                fail(errors, f"Page {pg['key']}.{comp['key']}: inlineEdit field {ief!r} must exist in entityView and bound R-* dataSource")
+                        if ie.get("editableParentStates"):
+                            psf = ie.get("parentStateField", "")
+                            if not psf or psf not in parent_ds_fields:
+                                fail(errors, f"Page {pg['key']}.{comp['key']}: inlineEdit parentStateField {psf!r} must be projected on parent D-* dataSource")
             for ak in props.get("actions", []):
                 if "." in ak:
                     en, a = ak.split(".", 1)
@@ -571,12 +687,19 @@ def validate() -> list[str]:
                 if props.get(link_k) and props[link_k] not in page_keys:
                     fail(errors, f"Page {pg['key']}.{comp['key']}: {link_k}={props[link_k]} missing")
 
+    declared_perms = {p["key"] for p in auth.get("permissions", [])}
+    if declared_perms != mounted_builtin_perms:
+        fail(errors, f"authorization.permissions mismatch vs mounted builtin blocks: declared={sorted(declared_perms)}, mounted={sorted(mounted_builtin_perms)}")
+
     expected_ev = {f"{pkg_path}/{n}" for n in entities}
     actual_ev = set(ev_entries.keys())
     if actual_ev != expected_ev:
         fail(errors, f"entityViews mismatch: missing={expected_ev - actual_ev}, extra={actual_ev - expected_ev}")
     for ek, ev in sorted(ev_entries.items()):
         ename = ek.split("/")[-1]
+        for cap_k in (ev.get("capabilities") or {}):
+            if cap_k not in VALID_CRUD_CAPS:
+                fail(errors, f"entityView {ek}: capabilities must be CRUD-only, found {cap_k!r}")
         kind = (ev.get("entry") or {}).get("kind", "")
         if kind not in VALID_ENTRY_KINDS:
             fail(errors, f"entityView {ek}: invalid entry.kind {kind!r} (allowed: {sorted(VALID_ENTRY_KINDS)})")

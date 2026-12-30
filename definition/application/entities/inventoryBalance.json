@@ -670,6 +670,10 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:inspect-matrix",
+        "enabled": true
       }
     ]
   },

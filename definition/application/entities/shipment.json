@@ -588,6 +588,18 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:pack",
+        "enabled": true
+      },
+      {
+        "key": "action:dispatch",
+        "enabled": true
+      },
+      {
+        "key": "action:sign",
+        "enabled": true
       }
     ]
   },
@@ -752,7 +764,11 @@
               ]
             }
           ],
-          "timeoutMs": 1000
+          "budgetTier": "batch",
+          "timeoutMs": 3000,
+          "maxReadQueries": 32,
+          "maxReadPageSize": 200,
+          "maxMutations": 200
         }
       },
       {

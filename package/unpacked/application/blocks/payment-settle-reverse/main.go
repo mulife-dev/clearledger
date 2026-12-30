@@ -18,7 +18,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	}
 	record, ok := input["record"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少收付款凭证记录")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少收付款凭证记录", nil)
 	}
 	voucherID := extractRefID(record["id"])
 	voucherNo := toStringVal(record["voucherNo"])
@@ -28,42 +28,56 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	amountCents, err := toInt64Val(record["amountCents"])
 	bizDate := toStringVal(record["bizDate"])
 	if voucherID == "" || storeID == "" || partyID == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: 凭证缺少主键或门店/往来方关联")
+		return failBusiness(output, "ERR_INVALID_INPUT", "凭证缺少主键或门店/往来方关联", nil)
 	}
 	if err != nil || amountCents < 0 {
-		return fmt.Errorf("ERR_INVALID_INPUT: 凭证金额非法")
+		return failBusiness(output, "ERR_INVALID_INPUT", "凭证金额非法", nil)
 	}
 
-	// MP-02 upgrade hook: pass params filter for storeId
 	periods, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "accountingPeriod",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"storeId": storeID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
 	}
-	if err := isPeriodLocked(periods, storeID, bizDate); err != nil {
-		return err
+	if code, msg := isPeriodLocked(periods, storeID, bizDate); code != "" {
+		return failBusiness(output, code, msg, map[string]any{"storeId": storeID, "bizDate": bizDate})
 	}
 
 	// Invariant #4: Payment confirm/reverse NEVER reads or mutates inventoryBalance / inventoryLedger.
-	// MP-02 upgrade hook: pass params filter for voucherId
 	allSettlements, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "arApSettlement",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"voucherId": voucherID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
 	}
-	rows := make([]map[string]any, 0)
+	rows := make([]map[string]any, 0, len(allSettlements))
+	soIDs := make([]string, 0)
+	soSeen := map[string]bool{}
+	poIDs := make([]string, 0)
+	poSeen := map[string]bool{}
+	asIDs := make([]string, 0)
+	asSeen := map[string]bool{}
 	for _, s := range allSettlements {
-		if extractRefID(s["voucherId"]) == voucherID {
-			rows = append(rows, s)
+		if extractRefID(s["voucherId"]) != voucherID {
+			continue
 		}
+		rows = append(rows, s)
+		if action == "confirm" && (toBoolVal(s["applied"]) || toBoolVal(s["isReversal"])) {
+			continue
+		}
+		if action == "reverse" && (!toBoolVal(s["applied"]) || toBoolVal(s["isReversal"])) {
+			continue
+		}
+		soIDs = appendUnique(soIDs, soSeen, extractRefID(s["salesOrderId"]))
+		poIDs = appendUnique(poIDs, poSeen, extractRefID(s["purchaseOrderId"]))
+		asIDs = appendUnique(asIDs, asSeen, extractRefID(s["afterSalesOrderId"]))
 	}
 
 	partyRow := map[string]any{}
@@ -75,47 +89,52 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		return err
 	}
 
-	// Batch read targets once (keeps queries <= 6).
-	allSalesOrders, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "salesOrder",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
 	soByID := map[string]map[string]any{}
-	for _, r := range allSalesOrders {
-		soByID[extractRefID(r["id"])] = r
+	if len(soIDs) > 0 {
+		allSalesOrders, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "salesOrder",
+			"_entityPkgPath": "/clearLedger",
+			"in":             map[string]any{"id": soIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, r := range allSalesOrders {
+			soByID[extractRefID(r["id"])] = r
+		}
 	}
 
-	allPOs, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "purchaseOrder",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
 	poByID := map[string]map[string]any{}
-	for _, r := range allPOs {
-		poByID[extractRefID(r["id"])] = r
+	if len(poIDs) > 0 {
+		allPOs, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "purchaseOrder",
+			"_entityPkgPath": "/clearLedger",
+			"in":             map[string]any{"id": poIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, r := range allPOs {
+			poByID[extractRefID(r["id"])] = r
+		}
 	}
 
-	allAS, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "afterSalesOrder",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
 	asByID := map[string]map[string]any{}
-	for _, r := range allAS {
-		asByID[extractRefID(r["id"])] = r
+	if len(asIDs) > 0 {
+		allAS, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "afterSalesOrder",
+			"_entityPkgPath": "/clearLedger",
+			"in":             map[string]any{"id": asIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, r := range allAS {
+			asByID[extractRefID(r["id"])] = r
+		}
 	}
 
 	seqBase := voucherNo
@@ -141,7 +160,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			}
 			settled, err := toInt64Val(s["settledCents"])
 			if err != nil || settled <= 0 {
-				return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行核销金额必须为正整数", i+1)
+				return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("第 %d 行核销金额必须为正整数", i+1), map[string]any{"lineIndex": i + 1})
 			}
 			totalSettled += settled
 			internalOffset := toBoolVal(s["isInternalOffset"])
@@ -151,7 +170,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			case "sales_order":
 				id := extractRefID(s["salesOrderId"])
 				if _, ok := soByID[id]; !ok {
-					return fmt.Errorf("ERR_INVALID_INPUT: 销售单 %s 不存在", id)
+					return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("销售单 %s 不存在", id), map[string]any{"salesOrderId": id})
 				}
 				if _, exists := soDelta[id]; !exists {
 					soOrder = append(soOrder, id)
@@ -163,7 +182,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			case "purchase_order":
 				id := extractRefID(s["purchaseOrderId"])
 				if _, ok := poByID[id]; !ok {
-					return fmt.Errorf("ERR_INVALID_INPUT: 采购单 %s 不存在", id)
+					return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("采购单 %s 不存在", id), map[string]any{"purchaseOrderId": id})
 				}
 				if _, exists := poDelta[id]; !exists {
 					poOrder = append(poOrder, id)
@@ -175,7 +194,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			case "after_sales":
 				id := extractRefID(s["afterSalesOrderId"])
 				if _, ok := asByID[id]; !ok {
-					return fmt.Errorf("ERR_INVALID_INPUT: 售后单 %s 不存在", id)
+					return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("售后单 %s 不存在", id), map[string]any{"afterSalesOrderId": id})
 				}
 				if _, exists := asDelta[id]; !exists {
 					asOrder = append(asOrder, id)
@@ -190,7 +209,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 					}
 				}
 			default:
-				return fmt.Errorf("ERR_INVALID_INPUT: 未知核销目标类型 %s", targetType)
+				return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("未知核销目标类型 %s", targetType), map[string]any{"targetType": targetType})
 			}
 
 			mutations = append(mutations, map[string]any{
@@ -205,7 +224,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		}
 
 		if totalSettled > amountCents {
-			return fmt.Errorf("ERR_OVER_ALLOCATION: 核销合计 %d 超过凭证金额 %d", totalSettled, amountCents)
+			return failBusiness(output, "ERR_OVER_ALLOCATION", fmt.Sprintf("核销合计 %d 超过凭证金额 %d", totalSettled, amountCents), map[string]any{"totalSettledCents": totalSettled, "amountCents": amountCents})
 		}
 
 		for _, id := range soOrder {
@@ -215,7 +234,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			net := gross - disc
 			cur, _ := toInt64Val(so["settledCents"])
 			if cur+soDelta[id] > net {
-				return fmt.Errorf("ERR_OVER_ALLOCATION: 销售单 %s 累计核销 %d 超过应收净额 %d", id, cur+soDelta[id], net)
+				return failBusiness(output, "ERR_OVER_ALLOCATION", fmt.Sprintf("销售单 %s 累计核销 %d 超过应收净额 %d", id, cur+soDelta[id], net), map[string]any{"salesOrderId": id, "settledTotalCents": cur + soDelta[id], "netCents": net})
 			}
 			mutations = append(mutations, map[string]any{
 				"entity":          "/clearLedger/salesOrder",
@@ -232,7 +251,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			total, _ := toInt64Val(po["totalAmountCents"])
 			cur, _ := toInt64Val(po["settledCents"])
 			if cur+poDelta[id] > total {
-				return fmt.Errorf("ERR_OVER_ALLOCATION: 采购单 %s 累计核销 %d 超过应付总额 %d", id, cur+poDelta[id], total)
+				return failBusiness(output, "ERR_OVER_ALLOCATION", fmt.Sprintf("采购单 %s 累计核销 %d 超过应付总额 %d", id, cur+poDelta[id], total), map[string]any{"purchaseOrderId": id, "settledTotalCents": cur + poDelta[id], "totalCents": total})
 			}
 			mutations = append(mutations, map[string]any{
 				"entity":          "/clearLedger/purchaseOrder",
@@ -249,7 +268,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			due, _ := toInt64Val(as["refundDueCents"])
 			paid, _ := toInt64Val(as["refundPaidCents"])
 			if paid+asDelta[id] > due {
-				return fmt.Errorf("ERR_DUPLICATE_REFUND: 售后单 %s 累计实退 %d 超过应退上限 %d", id, paid+asDelta[id], due)
+				return failBusiness(output, "ERR_DUPLICATE_REFUND", fmt.Sprintf("售后单 %s 累计实退 %d 超过应退上限 %d", id, paid+asDelta[id], due), map[string]any{"afterSalesOrderId": id, "refundTotalCents": paid + asDelta[id], "refundDueCents": due})
 			}
 			newPaid := paid + asDelta[id]
 			finStatus := "partial_settled"

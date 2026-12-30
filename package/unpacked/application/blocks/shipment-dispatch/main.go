@@ -18,7 +18,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	}
 	record, ok := input["record"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少包裹出库单记录")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少包裹出库单记录", nil)
 	}
 	shipmentID := extractRefID(record["id"])
 	shipmentNo := toStringVal(record["shipmentNo"])
@@ -26,44 +26,45 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	warehouseID := extractRefID(record["warehouseId"])
 	bizDate := toStringVal(record["bizDate"])
 	if shipmentID == "" || storeID == "" || warehouseID == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: 包裹出库单缺少主键或仓店关联")
+		return failBusiness(output, "ERR_INVALID_INPUT", "包裹出库单缺少主键或仓店关联", nil)
 	}
 
-	// MP-02 upgrade hook: pass params filter for storeId
 	periods, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "accountingPeriod",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"storeId": storeID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
 	}
-	if err := isPeriodLocked(periods, storeID, bizDate); err != nil {
-		return err
+	if code, msg := isPeriodLocked(periods, storeID, bizDate); code != "" {
+		return failBusiness(output, code, msg, map[string]any{"storeId": storeID, "bizDate": bizDate})
 	}
 
-	// MP-02 upgrade hook: pass params filter for shipmentId
 	allItems, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "shipmentItem",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"shipmentId": shipmentID},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
 	})
 	if err != nil {
 		return err
 	}
-	items := make([]map[string]any, 0)
+	items := make([]map[string]any, 0, len(allItems))
+	slIDs := make([]string, 0, len(allItems))
+	slSeen := map[string]bool{}
 	for _, it := range allItems {
 		if extractRefID(it["shipmentId"]) == shipmentID {
 			items = append(items, it)
+			slIDs = appendUnique(slIDs, slSeen, extractRefID(it["salesLineId"]))
 		}
 	}
 	if len(items) == 0 {
-		return fmt.Errorf("ERR_INVALID_INPUT: 包裹不含内件明细")
+		return failBusiness(output, "ERR_INVALID_INPUT", "包裹不含内件明细", map[string]any{"shipmentId": shipmentID})
 	}
-	if len(items) > 15 {
-		return fmt.Errorf("ERR_BATCH_LIMIT_EXCEEDED: 单批出库内件超过 15 行上限（当前 %d 行）", len(items))
+	if len(items) > 50 {
+		return failBusiness(output, "ERR_BATCH_LIMIT_EXCEEDED", fmt.Sprintf("单批出库内件超过 50 行上限（当前 %d 行）", len(items)), map[string]any{"lineCount": len(items), "limit": 50})
 	}
 
 	warehouseRow := map[string]any{}
@@ -75,55 +76,78 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		return err
 	}
 
-	// MP-02 upgrade hook: pass params filter for warehouseId
-	allBalances, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "inventoryBalance",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
-	balBySKU := map[string]map[string]any{}
-	for _, b := range allBalances {
-		if extractRefID(b["warehouseId"]) == warehouseID && toStringVal(b["binCode"]) == "DEFAULT" {
-			balBySKU[extractRefID(b["skuId"])] = b
+	lineByID := map[string]map[string]any{}
+	skuIDs := make([]string, 0, len(slIDs))
+	skuSeen := map[string]bool{}
+	soIDs := make([]string, 0, len(slIDs))
+	soSeen := map[string]bool{}
+	if len(slIDs) > 0 {
+		fetchedLines, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "salesLine",
+			"_entityPkgPath": "/clearLedger",
+			"in":             map[string]any{"id": slIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, sl := range fetchedLines {
+			id := extractRefID(sl["id"])
+			lineByID[id] = sl
+			skuIDs = appendUnique(skuIDs, skuSeen, extractRefID(sl["skuId"]))
+			soIDs = appendUnique(soIDs, soSeen, extractRefID(sl["salesOrderId"]))
 		}
 	}
 
-	// MP-02 upgrade hook: pass params filter for salesLine IDs IN (...)
-	allSalesLines, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "salesLine",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
-	lineByID := map[string]map[string]any{}
-	linesBySO := map[string][]map[string]any{}
-	for _, sl := range allSalesLines {
-		id := extractRefID(sl["id"])
-		lineByID[id] = sl
-		soID := extractRefID(sl["salesOrderId"])
-		linesBySO[soID] = append(linesBySO[soID], sl)
+	balBySKU := map[string]map[string]any{}
+	if len(skuIDs) > 0 {
+		allBalances, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "inventoryBalance",
+			"_entityPkgPath": "/clearLedger",
+			"params":         map[string]any{"warehouseId": warehouseID, "binCode": "DEFAULT"},
+			"in":             map[string]any{"skuId": skuIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, b := range allBalances {
+			if extractRefID(b["warehouseId"]) == warehouseID && toStringVal(b["binCode"]) == "DEFAULT" {
+				balBySKU[extractRefID(b["skuId"])] = b
+			}
+		}
 	}
 
-	// MP-02 upgrade hook: pass params filter for touched salesOrder IDs IN (...)
-	allOrders, _, err := helper.FilterEntityValue(ctx, map[string]any{
-		"_entityName":    "salesOrder",
-		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
-	})
-	if err != nil {
-		return err
-	}
 	orderByID := map[string]map[string]any{}
-	for _, so := range allOrders {
-		orderByID[extractRefID(so["id"])] = so
+	linesBySO := map[string][]map[string]any{}
+	if len(soIDs) > 0 {
+		allOrders, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "salesOrder",
+			"_entityPkgPath": "/clearLedger",
+			"in":             map[string]any{"id": soIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, so := range allOrders {
+			orderByID[extractRefID(so["id"])] = so
+		}
+
+		// Query ALL sibling salesLines of touched orders so split-pack allDone checks stay exact.
+		siblingLines, _, err := helper.FilterEntityValue(ctx, map[string]any{
+			"_entityName":    "salesLine",
+			"_entityPkgPath": "/clearLedger",
+			"in":             map[string]any{"salesOrderId": soIDs},
+			"pagination":     map[string]any{"pageNum": 1, "pageSize": 200},
+		})
+		if err != nil {
+			return err
+		}
+		for _, sl := range siblingLines {
+			soID := extractRefID(sl["salesOrderId"])
+			linesBySO[soID] = append(linesBySO[soID], sl)
+		}
 	}
 
 	// Aggregate dispatch qty per salesLine and per SKU.
@@ -140,15 +164,15 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		slID := extractRefID(it["salesLineId"])
 		sl, ok := lineByID[slID]
 		if !ok {
-			return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行引用的销售明细 %s 不存在", i+1, slID)
+			return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("第 %d 行引用的销售明细 %s 不存在", i+1, slID), map[string]any{"lineIndex": i + 1, "salesLineId": slID})
 		}
 		qty, err := toInt64Val(it["qty"])
 		if err != nil || qty <= 0 {
-			return fmt.Errorf("ERR_INVALID_INPUT: 第 %d 行发货数量必须为正整数", i+1)
+			return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("第 %d 行发货数量必须为正整数", i+1), map[string]any{"lineIndex": i + 1})
 		}
 		skuID := extractRefID(sl["skuId"])
 		if _, ok := balBySKU[skuID]; !ok {
-			return fmt.Errorf("ERR_NEGATIVE_STOCK_BLOCKED: SKU %s 缺少库存余额记录", skuID)
+			return failBusiness(output, "ERR_NEGATIVE_STOCK_BLOCKED", fmt.Sprintf("SKU %s 缺少库存余额记录", skuID), map[string]any{"skuId": skuID})
 		}
 		if _, exists := dispatchByLine[slID]; !exists {
 			lineOrder = append(lineOrder, slID)
@@ -180,7 +204,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		cancelled, _ := toInt64Val(sl["cancelledQty"])
 		add := dispatchByLine[slID]
 		if shipped+add > qty-cancelled {
-			return fmt.Errorf("ERR_OVER_ALLOCATION: 销售明细 %s 累计发货 %d 超过有效应发 %d", slID, shipped+add, qty-cancelled)
+			return failBusiness(output, "ERR_OVER_ALLOCATION", fmt.Sprintf("销售明细 %s 累计发货 %d 超过有效应发 %d", slID, shipped+add, qty-cancelled), map[string]any{"salesLineId": slID, "shippedTotal": shipped + add, "maxQty": qty - cancelled})
 		}
 	}
 
@@ -189,7 +213,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		bal := balBySKU[skuID]
 		onHand, _ := toInt64Val(bal["onHandGood"])
 		if onHand < dispatchBySKU[skuID] {
-			return fmt.Errorf("ERR_NEGATIVE_STOCK_BLOCKED: SKU %s 实存正品 %d 不足以出库 %d", skuID, onHand, dispatchBySKU[skuID])
+			return failBusiness(output, "ERR_NEGATIVE_STOCK_BLOCKED", fmt.Sprintf("SKU %s 实存正品 %d 不足以出库 %d", skuID, onHand, dispatchBySKU[skuID]), map[string]any{"skuId": skuID, "onHandGood": onHand, "requiredQty": dispatchBySKU[skuID]})
 		}
 	}
 

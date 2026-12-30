@@ -215,8 +215,8 @@
     },
     {
       "name": "evidenceUri",
-      "showName": "人工凭证图 URI",
-      "description": "",
+      "showName": "受管凭证文件引用",
+      "description": "magicFile 受管 bound_ 文件引用（支持图片与 PDF）",
       "type": {
         "name": "string",
         "pkgPath": "",
@@ -586,6 +586,14 @@
       {
         "key": "delete",
         "enabled": false
+      },
+      {
+        "key": "action:confirm",
+        "enabled": true
+      },
+      {
+        "key": "action:reverse",
+        "enabled": true
       }
     ]
   },
@@ -608,6 +616,18 @@
       "updatedAtField": "updatedAt",
       "updatedByField": "updatedBy"
     },
+    "fileRefs": [
+      {
+        "field": "evidenceUri",
+        "maxBytes": 10485760,
+        "allowedContentTypes": [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "application/pdf"
+        ]
+      }
+    ],
     "references": [
       {
         "field": "storeId",
@@ -726,7 +746,11 @@
               ]
             }
           ],
-          "timeoutMs": 1000
+          "budgetTier": "batch",
+          "timeoutMs": 3000,
+          "maxReadQueries": 32,
+          "maxReadPageSize": 200,
+          "maxMutations": 200
         }
       },
       {
@@ -814,7 +838,11 @@
               ]
             }
           ],
-          "timeoutMs": 1000
+          "budgetTier": "batch",
+          "timeoutMs": 3000,
+          "maxReadQueries": 32,
+          "maxReadPageSize": 200,
+          "maxMutations": 200
         }
       }
     ]

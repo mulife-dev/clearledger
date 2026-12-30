@@ -35,6 +35,12 @@
           "refundDueCents",
           "refundPaidCents"
         ],
+        "filters": [
+          "afterSalesType",
+          "goodsStatus",
+          "financeStatus",
+          "bizDate"
+        ],
         "actions": [
           "afterSalesOrder.await-return",
           "afterSalesOrder.inspect-goods",
@@ -50,21 +56,94 @@
             "label": "换货抵扣",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
           },
           {
             "field": "refundDueCents",
             "label": "应退净额",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
           },
           {
             "field": "refundPaidCents",
             "label": "实退金额",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "asNo",
+            "copyable": true
+          },
+          {
+            "field": "afterSalesType",
+            "display": "tag",
+            "valueMap": {
+              "cancel_unshipped": {
+                "label": "未发取消",
+                "tone": "default"
+              },
+              "return_goods": {
+                "label": "退货退款",
+                "tone": "warning"
+              },
+              "exchange": {
+                "label": "换货",
+                "tone": "primary"
+              },
+              "refund_only_allowance": {
+                "label": "仅退款补贴",
+                "tone": "danger"
+              }
+            }
+          },
+          {
+            "field": "goodsStatus",
+            "display": "tag",
+            "valueMap": {
+              "requested": {
+                "label": "已申请",
+                "tone": "default"
+              },
+              "awaiting_return": {
+                "label": "待寄回",
+                "tone": "warning"
+              },
+              "inspected": {
+                "label": "已验货",
+                "tone": "primary"
+              },
+              "not_required": {
+                "label": "无需退货",
+                "tone": "default"
+              },
+              "closed": {
+                "label": "已结单",
+                "tone": "success"
+              }
+            }
+          },
+          {
+            "field": "financeStatus",
+            "display": "tag",
+            "valueMap": {
+              "unsettled": {
+                "label": "未结算",
+                "tone": "warning"
+              },
+              "partial_settled": {
+                "label": "部分结算",
+                "tone": "primary"
+              },
+              "settled": {
+                "label": "已结清",
+                "tone": "success"
+              }
+            }
           }
         ]
       }

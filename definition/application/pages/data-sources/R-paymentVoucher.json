@@ -27,5 +27,35 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "direction",
+      "parameter": "direction",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "channel",
+      "parameter": "channel",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "bizDate",
+      "parameter": "bizDate",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

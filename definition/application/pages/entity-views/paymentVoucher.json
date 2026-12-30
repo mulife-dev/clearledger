@@ -230,8 +230,8 @@
     },
     {
       "name": "evidenceUri",
-      "showName": "人工凭证图 URI",
-      "description": "",
+      "showName": "受管凭证文件引用",
+      "description": "magicFile 受管 bound_ 文件引用（支持图片与 PDF）",
       "type": "string",
       "required": false,
       "readonly": false,

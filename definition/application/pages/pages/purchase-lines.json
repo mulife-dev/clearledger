@@ -34,6 +34,10 @@
           "unitPriceCents",
           "costStatus"
         ],
+        "filters": [
+          "lineMode",
+          "costStatus"
+        ],
         "actions": [
           "purchaseLine.patch-unit-price"
         ],
@@ -46,7 +50,36 @@
             "label": "进价",
             "scale": 100,
             "precision": 2,
-            "unit": "元"
+            "unit": "元",
+            "thousandSeparator": true
+          },
+          {
+            "field": "lineMode",
+            "display": "tag",
+            "valueMap": {
+              "exact_sku": {
+                "label": "精确 SKU",
+                "tone": "primary"
+              },
+              "mixed_price_pool": {
+                "label": "混款价格池",
+                "tone": "warning"
+              }
+            }
+          },
+          {
+            "field": "costStatus",
+            "display": "tag",
+            "valueMap": {
+              "pending": {
+                "label": "待核进价",
+                "tone": "warning"
+              },
+              "confirmed": {
+                "label": "已核价",
+                "tone": "success"
+              }
+            }
           }
         ]
       }

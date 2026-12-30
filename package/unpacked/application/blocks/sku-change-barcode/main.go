@@ -19,38 +19,37 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	}
 	record, ok := input["record"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少 SKU 记录")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少 SKU 记录", nil)
 	}
 	skuID := extractRefID(record["id"])
 	if skuID == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: SKU 缺少主键 id")
+		return failBusiness(output, "ERR_INVALID_INPUT", "SKU 缺少主键 id", nil)
 	}
 	if status := toStringVal(record["status"]); status != "active" {
-		return fmt.Errorf("ERR_INVALID_STATE: 仅 active 状态的 SKU 允许变更条码（当前 %s）", status)
+		return failBusiness(output, "ERR_INVALID_STATE", fmt.Sprintf("仅 active 状态的 SKU 允许变更条码（当前 %s）", status), map[string]any{"status": status})
 	}
 	expectedVersion, err := toInt64Val(record["version"])
 	if err != nil || expectedVersion <= 0 {
-		return fmt.Errorf("ERR_INVALID_INPUT: SKU 缺少有效 version")
+		return failBusiness(output, "ERR_INVALID_INPUT", "SKU 缺少有效 version", nil)
 	}
 
 	params, ok := input["input"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("ERR_INVALID_INPUT: 缺少新条码参数 input")
+		return failBusiness(output, "ERR_INVALID_INPUT", "缺少新条码参数 input", nil)
 	}
 	newBarcode := strings.TrimSpace(toStringVal(params["barcode"]))
 	if newBarcode == "" {
-		return fmt.Errorf("ERR_INVALID_INPUT: 新条码 barcode 不能为空")
+		return failBusiness(output, "ERR_INVALID_INPUT", "新条码 barcode 不能为空", nil)
 	}
 	if len(newBarcode) > 64 {
-		return fmt.Errorf("ERR_INVALID_INPUT: 新条码长度超过 64 字符上限")
+		return failBusiness(output, "ERR_INVALID_INPUT", "新条码长度超过 64 字符上限", map[string]any{"length": len(newBarcode)})
 	}
 
-	// MP-02 upgrade hook: pass params filter for barcode
 	existingSKUs, _, err := helper.FilterEntityValue(ctx, map[string]any{
 		"_entityName":    "skuItem",
 		"_entityPkgPath": "/clearLedger",
-		"_pageNum":       1,
-		"_pageSize":      100,
+		"params":         map[string]any{"barcode": newBarcode},
+		"pagination":     map[string]any{"pageNum": 1, "pageSize": 100},
 	})
 	if err != nil {
 		return err
@@ -61,7 +60,7 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			continue
 		}
 		if toStringVal(s["barcode"]) == newBarcode {
-			return fmt.Errorf("ERR_INVALID_INPUT: 条码 %s 已被 SKU %s 占用", newBarcode, otherID)
+			return failBusiness(output, "ERR_INVALID_INPUT", fmt.Sprintf("条码 %s 已被 SKU %s 占用", newBarcode, otherID), map[string]any{"barcode": newBarcode, "conflictSkuId": otherID})
 		}
 	}
 

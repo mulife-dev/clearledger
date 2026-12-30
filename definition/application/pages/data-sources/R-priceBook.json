@@ -25,5 +25,21 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "priceTier",
+      "parameter": "priceTier",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

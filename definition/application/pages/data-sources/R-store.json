@@ -22,5 +22,28 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "storeType",
+      "parameter": "storeType",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "name",
+      "parameter": "name",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

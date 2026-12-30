@@ -24,5 +24,28 @@
       "field": "id",
       "direction": "asc"
     }
+  ],
+  "filters": [
+    {
+      "field": "status",
+      "parameter": "status",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "scope",
+      "parameter": "scope",
+      "operator": "eq",
+      "kind": "string",
+      "required": false
+    },
+    {
+      "field": "aliasText",
+      "parameter": "aliasText",
+      "operator": "contains",
+      "kind": "string",
+      "required": false
+    }
   ]
 }

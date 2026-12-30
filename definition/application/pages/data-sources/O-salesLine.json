@@ -4,7 +4,8 @@
   "mode": "options",
   "fields": [
     "id",
-    "lineKey"
+    "lineKey",
+    "salesOrderId"
   ],
   "authorization": "validated-tenant-and-instance-and-entity-permissions",
   "instanceScope": "current-installation",
