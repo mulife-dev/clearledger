@@ -20,4 +20,4 @@
 
 ## `MP-02` 与 `MP-05` 动作契约
 - **分档预算**：过账与巡检动作（`openingStockBatch.commit`、`purchaseOrder.confirm`、`receiptBatch.allocate`/`close-batch`、`salesOrder.preview-quote`/`confirm`/`cancel`、`shipment.dispatch`、`afterSalesOrder.inspect-goods`、`paymentVoucher.confirm`/`reverse`、`audit-ledger-health`）声明 `budgetTier: "batch"`（`timeoutMs: 3000`, `maxReadQueries: 32`, `maxReadPageSize: 200`, `maxMutations: 200`）；单行/轻量动作（`purchaseLine.patch-unit-price`、`skuItem.change-barcode`、`inventoryBalance.inspect-matrix`）保持 `default` 档。
-- **服务暴露**：全部 33 项实体动作在所属实体的 `serviceExpose.capabilities` 中显式声明 `action:<key>`，并由脚本通过 `output["error"]` 返回规范化业务错误码。
+- **结构化错误与服务暴露口径**：全部 12 个功能块通过 `output["error"]` 返回规范化业务错误码；实体 `serviceExpose.capabilities` 暂保持纯 CRUD 5 键以通过 `magicRunner/panel/biz` `validateModelDraftCapabilities`（工作台内 33 项动作均正常声明于 `writeRules.actions` 与 `authorization.entityActions`，`action:<key>` 暴露待 `panel/biz` 放行）。

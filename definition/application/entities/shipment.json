@@ -588,18 +588,6 @@
       {
         "key": "delete",
         "enabled": false
-      },
-      {
-        "key": "action:pack",
-        "enabled": true
-      },
-      {
-        "key": "action:dispatch",
-        "enabled": true
-      },
-      {
-        "key": "action:sign",
-        "enabled": true
       }
     ]
   },

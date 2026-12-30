@@ -433,18 +433,16 @@ def validate() -> list[str]:
                         elif wf in protected_fields[wn]:
                             fail(errors, f"{name}.{akey}: writeTarget field {wn}.{wf} is system/state-managed and forbidden")
 
-        # MP-05 serviceExpose action:* coverage
-        se_caps = {c["key"]: bool(c.get("enabled")) for c in (ent.get("serviceExpose") or {}).get("capabilities", [])}
-        for akey in declared_action_keys[name]:
-            if not se_caps.get(f"action:{akey}"):
-                fail(errors, f"{name}.serviceExpose: missing enabled action:{akey}")
-        for cap_k in se_caps:
-            if cap_k.startswith("action:"):
-                ak = cap_k.split(":", 1)[1]
-                if ak not in declared_action_keys[name]:
-                    fail(errors, f"{name}.serviceExpose: undeclared action capability {cap_k!r}")
+        # Keep serviceExpose.capabilities strictly CRUD-only to match magicRunner/panel/biz validateModelDraftCapabilities
+        se_caps_list = (ent.get("serviceExpose") or {}).get("capabilities", [])
+        seen_se_caps: set[str] = set()
+        for cap_item in se_caps_list:
+            cap_k = (cap_item or {}).get("key", "")
+            if not cap_k or cap_k in seen_se_caps:
+                fail(errors, f"{name}.serviceExpose: empty or duplicate capability {cap_k!r}")
             elif cap_k not in VALID_CRUD_CAPS:
-                fail(errors, f"{name}.serviceExpose: unknown capability {cap_k!r}")
+                fail(errors, f"{name}.serviceExpose: unsupported non-CRUD capability {cap_k!r} (rejected by panel/biz validateModelDraftCapabilities)")
+            seen_se_caps.add(cap_k)
 
     # 4. Validate metadata CAS authorization & SHA-256 role keys
     auth = meta["authorization"]

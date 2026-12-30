@@ -676,18 +676,6 @@
       {
         "key": "delete",
         "enabled": false
-      },
-      {
-        "key": "action:confirm",
-        "enabled": true
-      },
-      {
-        "key": "action:close",
-        "enabled": true
-      },
-      {
-        "key": "action:cancel",
-        "enabled": true
       }
     ]
   },

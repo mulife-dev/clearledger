@@ -472,14 +472,6 @@
       {
         "key": "delete",
         "enabled": false
-      },
-      {
-        "key": "action:archive",
-        "enabled": true
-      },
-      {
-        "key": "action:restore",
-        "enabled": true
       }
     ]
   },

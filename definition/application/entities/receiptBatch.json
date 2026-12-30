@@ -553,14 +553,6 @@
       {
         "key": "delete",
         "enabled": false
-      },
-      {
-        "key": "action:allocate",
-        "enabled": true
-      },
-      {
-        "key": "action:close-batch",
-        "enabled": true
       }
     ]
   },

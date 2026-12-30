@@ -672,18 +672,6 @@
       {
         "key": "delete",
         "enabled": false
-      },
-      {
-        "key": "action:await-return",
-        "enabled": true
-      },
-      {
-        "key": "action:inspect-goods",
-        "enabled": true
-      },
-      {
-        "key": "action:close",
-        "enabled": true
       }
     ]
   },

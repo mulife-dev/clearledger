@@ -354,14 +354,9 @@ def make_entity(
     write_rules: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     wr = write_rules or {"apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version"}
+    # Keep serviceExpose.capabilities strictly CRUD-only (query/get/create/update/delete)
+    # to match magicRunner/panel/biz validateModelDraftCapabilities & flagship apps.
     expose = json.loads(json.dumps(caps or make_caps()))
-    if expose.get("enabled"):
-        existing_keys = {c["key"] for c in expose.get("capabilities", [])}
-        for act in wr.get("actions", []):
-            akey = f"action:{act['key']}"
-            if akey not in existing_keys:
-                expose["capabilities"].append({"key": akey, "enabled": True})
-                existing_keys.add(akey)
     return {
         "id": 0,
         "name": name,
@@ -3676,7 +3671,7 @@ def main() -> None:
         "liveValidation": "not-run",
         "limitations": [
             "offline validation, magicRunner@59cce0d3 import/build verification, and Go block simulation are not real PostgreSQL or Live magicPlatform acceptance",
-            "aligned with magicRunner@59cce0d3 and magicBase@2e4ed44 MP-02..MP-08 contracts (budgetTier batch, fileRefs, inlineEdit, action serviceExpose, conditional checks, observation usage scene)",
+            "aligned with magicRunner@59cce0d3 and magicBase@2e4ed44 MP-02..MP-08 contracts (budgetTier batch, fileRefs, inlineEdit, MP-05 structured business errors with CRUD-only serviceExpose pending panel/biz action:* support, conditional checks, observation usage scene)",
             "single model app Phase 1 baseline; field-level cost isolation requires dual-app split or BFF",
         ],
     }

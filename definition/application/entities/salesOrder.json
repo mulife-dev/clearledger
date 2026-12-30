@@ -787,34 +787,6 @@
       {
         "key": "delete",
         "enabled": false
-      },
-      {
-        "key": "action:preview-quote",
-        "enabled": true
-      },
-      {
-        "key": "action:park",
-        "enabled": true
-      },
-      {
-        "key": "action:confirm",
-        "enabled": true
-      },
-      {
-        "key": "action:mark-partial-shipped",
-        "enabled": true
-      },
-      {
-        "key": "action:mark-shipped",
-        "enabled": true
-      },
-      {
-        "key": "action:complete",
-        "enabled": true
-      },
-      {
-        "key": "action:cancel",
-        "enabled": true
       }
     ]
   },

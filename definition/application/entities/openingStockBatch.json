@@ -428,14 +428,6 @@
       {
         "key": "delete",
         "enabled": false
-      },
-      {
-        "key": "action:commit",
-        "enabled": true
-      },
-      {
-        "key": "action:cancel",
-        "enabled": true
       }
     ]
   },

@@ -42,10 +42,15 @@ func TestClearLedgerPanelBizImportCapabilities(t *testing.T) {
 	modelEntityActionSigningMaterial = func() ([]byte, error) { return signingEncoded, nil }
 	modelPackageAssetRuntimeReadiness = func() *cd.Error { return nil }
 
+	for _, entity := range parsed.Artifact.Entities {
+		if draftErr := validateModelDraftCapabilities(entity); draftErr != nil {
+			t.Fatalf("validateModelDraftCapabilities FAILED for %s (code=%d): %s", entity.GetPkgKey(), draftErr.Code, draftErr.Message)
+		}
+	}
 	if capErr := validateModelPackageRuntimeCapabilities(context.Background(), parsed); capErr != nil {
 		t.Fatalf("validateModelPackageRuntimeCapabilities FAILED (code=%d): %s", capErr.Code, capErr.Message)
 	}
-	t.Logf("PANEL_BIZ_IMPORT_CAPABILITIES_OK: app=%s modelDigest=%s artifactDigest=%s pages=%d blocks=%d",
+	t.Logf("PANEL_BIZ_IMPORT_CAPABILITIES_OK: app=%s modelDigest=%s artifactDigest=%s pages=%d blocks=%d draftCaps=ok",
 		parsed.Artifact.ApplicationKey, parsed.ModelDigest, parsed.ArtifactDigest,
 		len(parsed.Artifact.Pages.Pages), len(parsed.Artifact.FunctionBlocks.Index.Definitions))
 }

@@ -17,5 +17,5 @@
 - **`MP-02`（已落地）**：12 个 Go 功能块全部切换为条件化 `FilterEntityValue`（`params`/`in`/`pagination`）；过账与巡检动作启用 `budgetTier: "batch"`（`3000ms` / `32` 查询 / `200` 分页 / `200` 变更），单批明细上限提升至 `<= 50` 行；`purchase-price-patch`、`sku-change-barcode`、`inventory-matrix` 维持 `default` 档（`1000ms` / `16` 查询 / `100` 分页 / `64` 变更）。
 - **`MP-03`（已落地）**：`styleMediaEvidence.storageUri`（jpeg/png/webp, 10 MiB）与 `paymentVoucher.evidenceUri`（jpeg/png/webp/pdf, 10 MiB）已声明 `writeRules.fileRefs` 受管文件引用。
 - **`MP-04`（已落地）**：9 个主从详情页 `related-records` 已配置 `inlineEdit`（别名/地址允许新增与编辑，其余 7 张不可更新子表按父单状态开放行内新增，`related-allocs` 配套 `sku_cascade` 联动）。
-- **`MP-05`（已落地）**：全部 33 项实体动作在 `serviceExpose.capabilities` 中声明 `action:<key>`（`entity-views` 维持纯 CRUD）；12 个功能块全部通过 `output["error"]` 返回结构化 `ActionBusinessError`（`businessCode`/`message`/`details`）。
+- **`MP-05`（部分落地）**：12 个 Go 功能块全部通过 `output["error"]` 返回结构化 `ActionBusinessError`（`businessCode`/`message`/`details`）；`serviceExpose.capabilities` 暂保持纯 CRUD 5 键以对齐 `magicRunner/panel/biz` `validateModelDraftCapabilities` 与 4 个标准模拟应用（`action:<key>` 服务目录暴露待平台 `panel/biz` 同步扩展 `isSupportedEntityCapability` 与 `maxExecutionEntities*5` 后开启；工作台内 33 项具名实体动作与 CAS 角色完整保留）。
 - **`MP-08`（已落地）**：`purchaseLine.writeRules.checks` 新增 `confirmed-price-required`（`costStatus == "confirmed"` 时 `unitPriceCents` 必填非空）。

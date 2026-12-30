@@ -402,10 +402,6 @@
       {
         "key": "delete",
         "enabled": false
-      },
-      {
-        "key": "action:patch-unit-price",
-        "enabled": true
       }
     ]
   },

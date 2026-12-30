@@ -15,7 +15,7 @@
   "liveValidation": "not-run",
   "limitations": [
     "offline validation, magicRunner@59cce0d3 import/build verification, and Go block simulation are not real PostgreSQL or Live magicPlatform acceptance",
-    "aligned with magicRunner@59cce0d3 and magicBase@2e4ed44 MP-02..MP-08 contracts (budgetTier batch, fileRefs, inlineEdit, action serviceExpose, conditional checks, observation usage scene)",
+    "aligned with magicRunner@59cce0d3 and magicBase@2e4ed44 MP-02..MP-08 contracts (budgetTier batch, fileRefs, inlineEdit, MP-05 structured business errors with CRUD-only serviceExpose pending panel/biz action:* support, conditional checks, observation usage scene)",
     "single model app Phase 1 baseline; field-level cost isolation requires dual-app split or BFF"
   ]
 }
