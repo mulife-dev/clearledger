@@ -1,0 +1,107 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (e.g. v0.1.0-rc.1)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate model package and run harness tests
+        run: |
+          python3 -B tools/validate_package.py
+          (cd package && sha256sum -c SHA256SUMS)
+          go test ./harness/...
+
+      - name: Resolve release metadata and build notes
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [ -z "$TAG" ]; then
+            echo "ERROR: release tag is empty" >&2
+            exit 1
+          fi
+          IS_PRE=false
+          case "$TAG" in
+            *-*) IS_PRE=true ;;
+          esac
+          ZIP_SHA=$(sha256sum package/package.zip | awk '{print $1}')
+          MODEL_VERSION=$(python3 -c 'import json; print(json.load(open("package/source-checks.json"))["businessVersion"])')
+          MODEL_DIGEST=$(python3 -c 'import json; print(json.load(open("package/source-checks.json"))["modelDigest"])')
+          ARTIFACT_DIGEST=$(python3 -c 'import json; print(json.load(open("package/source-checks.json"))["artifactDigest"])')
+          PAGE_DIGEST=$(python3 -c 'import json; print(json.load(open("package/source-checks.json"))["pageDigest"])')
+          BLOCKS_DIGEST=$(python3 -c 'import json; print(json.load(open("package/source-checks.json"))["functionBlocksDigest"])')
+          PKG_DIGEST=$(python3 -c 'import json; print(json.load(open("package/source-checks.json"))["packageDigest"])')
+          cat > /tmp/release-notes.md <<EOF
+          ## ClearLedger（清账）模型应用包 ${TAG}
+
+          - 包形态：\`magic.model-package/v1\`（\`runtimeType: model-driven\`）
+          - 模型版本：\`${MODEL_VERSION}\`（保留官方 \`magicRunner\` 校验摘要，未改动 \`definition/\` 与 \`package/\`）
+          - 包文件：\`package.zip\`（SHA-256: \`${ZIP_SHA}\`）
+          - \`modelDigest\`：\`${MODEL_DIGEST}\`
+          - \`artifactDigest\`：\`${ARTIFACT_DIGEST}\`
+          - \`pageDigest\`：\`${PAGE_DIGEST}\`
+          - \`functionBlocksDigest\`：\`${BLOCKS_DIGEST}\`
+          - \`packageDigest\`：\`${PKG_DIGEST}\`
+
+          ### 导入前校验
+
+          \`\`\`bash
+          sha256sum -c SHA256SUMS
+          \`\`\`
+          EOF
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRE" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          IS_PRE: ${{ steps.meta.outputs.is_prerelease }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber \
+              package/package.zip \
+              package/SHA256SUMS \
+              package/source-checks.json
+            gh release edit "$TAG" --title "ClearLedger ${TAG}" --notes-file /tmp/release-notes.md
+          else
+            EXTRA_ARGS=""
+            if [ "$IS_PRE" = "true" ]; then
+              EXTRA_ARGS="--prerelease"
+            fi
+            gh release create "$TAG" $EXTRA_ARGS \
+              --title "ClearLedger ${TAG}" \
+              --notes-file /tmp/release-notes.md \
+              package/package.zip \
+              package/SHA256SUMS \
+              package/source-checks.json
+          fi
