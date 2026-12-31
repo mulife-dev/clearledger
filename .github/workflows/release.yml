@@ -38,7 +38,7 @@ jobs:
           (cd package && sha256sum -c SHA256SUMS)
           go test ./harness/...
 
-      - name: Resolve release metadata and build notes
+      - name: Resolve release metadata and stage standardized assets
         id: meta
         env:
           INPUT_TAG: ${{ inputs.release_tag }}
@@ -49,11 +49,25 @@ jobs:
             echo "ERROR: release tag is empty" >&2
             exit 1
           fi
+          RELEASE_VER="${TAG#v}"
           IS_PRE=false
           case "$TAG" in
             *-*) IS_PRE=true ;;
           esac
-          ZIP_SHA=$(sha256sum package/package.zip | awk '{print $1}')
+
+          ZIP_NAME="clearledger-${RELEASE_VER}-model-package.zip"
+          SUM_NAME="${ZIP_NAME}.sha256"
+          CHECKS_NAME="clearledger-${RELEASE_VER}-source-checks.json"
+
+          STAGE_DIR="/tmp/release-assets"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+          cp package/package.zip "${STAGE_DIR}/${ZIP_NAME}"
+          ZIP_SHA=$(sha256sum "${STAGE_DIR}/${ZIP_NAME}" | awk '{print $1}')
+          printf '%s  %s\n' "$ZIP_SHA" "$ZIP_NAME" > "${STAGE_DIR}/${SUM_NAME}"
+          (cd "$STAGE_DIR" && sha256sum -c "$SUM_NAME")
+          cp package/source-checks.json "${STAGE_DIR}/${CHECKS_NAME}"
+
           MODEL_VERSION=$(python3 -c 'import json; print(json.load(open("package/source-checks.json"))["businessVersion"])')
           MODEL_DIGEST=$(python3 -c 'import json; print(json.load(open("package/source-checks.json"))["modelDigest"])')
           ARTIFACT_DIGEST=$(python3 -c 'import json; print(json.load(open("package/source-checks.json"))["artifactDigest"])')
@@ -64,8 +78,9 @@ jobs:
           ## ClearLedger（清账）模型应用包 ${TAG}
 
           - 包形态：\`magic.model-package/v1\`（\`runtimeType: model-driven\`）
-          - 模型版本：\`${MODEL_VERSION}\`（保留官方 \`magicRunner\` 校验摘要，未改动 \`definition/\` 与 \`package/\`）
-          - 包文件：\`package.zip\`（SHA-256: \`${ZIP_SHA}\`）
+          - 发布包名：\`${ZIP_NAME}\`（SHA-256: \`${ZIP_SHA}\`）
+          - 校验文件：\`${SUM_NAME}\`、\`${CHECKS_NAME}\`
+          - 模型内部版本：\`${MODEL_VERSION}\`（保留官方 \`magicRunner\` 校验摘要，未改动 \`definition/\` 与 \`package/\`）
           - \`modelDigest\`：\`${MODEL_DIGEST}\`
           - \`artifactDigest\`：\`${ARTIFACT_DIGEST}\`
           - \`pageDigest\`：\`${PAGE_DIGEST}\`
@@ -75,24 +90,37 @@ jobs:
           ### 导入前校验
 
           \`\`\`bash
-          sha256sum -c SHA256SUMS
+          sha256sum -c ${SUM_NAME}
           \`\`\`
           EOF
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$IS_PRE" >> "$GITHUB_OUTPUT"
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "sum_name=$SUM_NAME" >> "$GITHUB_OUTPUT"
+          echo "checks_name=$CHECKS_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
           IS_PRE: ${{ steps.meta.outputs.is_prerelease }}
+          ZIP_NAME: ${{ steps.meta.outputs.zip_name }}
+          SUM_NAME: ${{ steps.meta.outputs.sum_name }}
+          CHECKS_NAME: ${{ steps.meta.outputs.checks_name }}
         run: |
+          STAGE_DIR="/tmp/release-assets"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" --clobber \
-              package/package.zip \
-              package/SHA256SUMS \
-              package/source-checks.json
+              "${STAGE_DIR}/${ZIP_NAME}" \
+              "${STAGE_DIR}/${SUM_NAME}" \
+              "${STAGE_DIR}/${CHECKS_NAME}"
             gh release edit "$TAG" --title "ClearLedger ${TAG}" --notes-file /tmp/release-notes.md
+            gh release view "$TAG" --json assets --jq '.assets[].name' | while IFS= read -r asset; do
+              if [ -n "$asset" ] && [ "$asset" != "$ZIP_NAME" ] && [ "$asset" != "$SUM_NAME" ] && [ "$asset" != "$CHECKS_NAME" ]; then
+                echo "Deleting stale release asset: $asset"
+                gh release delete-asset "$TAG" "$asset" --yes
+              fi
+            done
           else
             EXTRA_ARGS=""
             if [ "$IS_PRE" = "true" ]; then
@@ -101,7 +129,7 @@ jobs:
             gh release create "$TAG" $EXTRA_ARGS \
               --title "ClearLedger ${TAG}" \
               --notes-file /tmp/release-notes.md \
-              package/package.zip \
-              package/SHA256SUMS \
-              package/source-checks.json
+              "${STAGE_DIR}/${ZIP_NAME}" \
+              "${STAGE_DIR}/${SUM_NAME}" \
+              "${STAGE_DIR}/${CHECKS_NAME}"
           fi
