@@ -102,6 +102,7 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
           TAG: ${{ steps.meta.outputs.tag }}
           IS_PRE: ${{ steps.meta.outputs.is_prerelease }}
           ZIP_NAME: ${{ steps.meta.outputs.zip_name }}
@@ -109,27 +110,30 @@ jobs:
           CHECKS_NAME: ${{ steps.meta.outputs.checks_name }}
         run: |
           STAGE_DIR="/tmp/release-assets"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" --clobber \
-              "${STAGE_DIR}/${ZIP_NAME}" \
-              "${STAGE_DIR}/${SUM_NAME}" \
-              "${STAGE_DIR}/${CHECKS_NAME}"
-            gh release edit "$TAG" --title "ClearLedger ${TAG}" --notes-file /tmp/release-notes.md
-            gh release view "$TAG" --json assets --jq '.assets[].name' | while IFS= read -r asset; do
-              if [ -n "$asset" ] && [ "$asset" != "$ZIP_NAME" ] && [ "$asset" != "$SUM_NAME" ] && [ "$asset" != "$CHECKS_NAME" ]; then
-                echo "Deleting stale release asset: $asset"
-                gh release delete-asset "$TAG" "$asset" --yes
+          TITLE="ClearLedger ${TAG}"
+          gh api "repos/${REPO}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"${TAG}\" or (.draft == true and .name == \"${TITLE}\")) | .id" \
+          | while IFS= read -r rid; do
+              if [ -n "$rid" ]; then
+                echo "Deleting existing/draft release id=$rid"
+                gh api -X DELETE "repos/${REPO}/releases/${rid}"
               fi
             done
-          else
-            EXTRA_ARGS=""
-            if [ "$IS_PRE" = "true" ]; then
-              EXTRA_ARGS="--prerelease"
-            fi
-            gh release create "$TAG" $EXTRA_ARGS \
-              --title "ClearLedger ${TAG}" \
-              --notes-file /tmp/release-notes.md \
-              "${STAGE_DIR}/${ZIP_NAME}" \
-              "${STAGE_DIR}/${SUM_NAME}" \
-              "${STAGE_DIR}/${CHECKS_NAME}"
+          EXTRA_ARGS=""
+          if [ "$IS_PRE" = "true" ]; then
+            EXTRA_ARGS="--prerelease"
+          fi
+          gh release create "$TAG" $EXTRA_ARGS \
+            --verify-tag \
+            --title "$TITLE" \
+            --notes-file /tmp/release-notes.md \
+            "${STAGE_DIR}/${ZIP_NAME}" \
+            "${STAGE_DIR}/${SUM_NAME}" \
+            "${STAGE_DIR}/${CHECKS_NAME}"
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets \
+            --jq '{tagName,isDraft,isPrerelease,assets:[.assets[].name]}'
+          IS_DRAFT=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
+          if [ "$IS_DRAFT" != "false" ]; then
+            echo "ERROR: release $TAG is unexpectedly still draft" >&2
+            exit 1
           fi
