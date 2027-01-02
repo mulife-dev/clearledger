@@ -77,12 +77,17 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 		if refundTotal == 0 {
 			refundTotal, _ = toInt64Val(record["refundDueCents"])
 		}
+		// Primary record state transition (requested/awaiting_return -> inspected) runs BEFORE block mutations on live platform, bumping version N -> N+1.
+		asExpVer := toStringVal(record["version"])
+		if curVer, vErr := toInt64Val(record["version"]); vErr == nil && curVer > 0 {
+			asExpVer = fmt.Sprintf("%d", curVer+1)
+		}
 		output["mutations"] = []map[string]any{
 			{
 				"entity":          "/clearLedger/afterSalesOrder",
 				"operation":       "update",
 				"id":              asID,
-				"expectedVersion": toStringVal(record["version"]),
+				"expectedVersion": asExpVer,
 				"fields": map[string]any{
 					"internalOffsetCents": int64(0),
 					"refundDueCents":      refundTotal,
@@ -361,11 +366,16 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 	// Invariant #5: Same-price exchange produces internal offset = returnTotal and refundDue = 0 (zero cash inflation).
 	internalOffset := minInt64(returnTotal, exchangeOutTotal)
 	refundDue := maxInt64(0, returnTotal-internalOffset)
+	// Primary record state transition (requested/awaiting_return -> inspected) runs BEFORE block mutations on live platform, bumping version N -> N+1.
+	asExpVer := toStringVal(record["version"])
+	if curVer, vErr := toInt64Val(record["version"]); vErr == nil && curVer > 0 {
+		asExpVer = fmt.Sprintf("%d", curVer+1)
+	}
 	mutations = append(mutations, map[string]any{
 		"entity":          "/clearLedger/afterSalesOrder",
 		"operation":       "update",
 		"id":              asID,
-		"expectedVersion": toStringVal(record["version"]),
+		"expectedVersion": asExpVer,
 		"fields": map[string]any{
 			"internalOffsetCents": internalOffset,
 			"refundDueCents":      refundDue,

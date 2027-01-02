@@ -389,7 +389,7 @@
             "namespace": "*",
             "owner": "clearLedger.spuStyle.styleCode",
             "name": "款号生成",
-            "pattern": "SPU-{YYYYMMDD}-{fixed(4):1000}",
+            "pattern": "SPU-{YYYYMMDDHHmmSS}-{fixed(4):1000}",
             "initValue": ""
           },
           "output": {

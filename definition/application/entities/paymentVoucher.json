@@ -503,7 +503,7 @@
             "namespace": "*",
             "owner": "clearLedger.paymentVoucher.voucherNo",
             "name": "凭证号生成",
-            "pattern": "PAY-{YYYYMMDD}-{fixed(4):1000}",
+            "pattern": "PAY-{YYYYMMDDHHmmSS}-{fixed(4):1000}",
             "initValue": ""
           },
           "output": {

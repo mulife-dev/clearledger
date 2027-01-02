@@ -787,6 +787,15 @@ func (rt *Runtime) ExecuteAction(
 		return Receipt{}, err
 	}
 
+	// Apply primary record state transition BEFORE block mutations (matching live platform order).
+	if entityPath != "app" && transitionTo != "" && stateField != "" {
+		if mainRow, ok := rt.table(entityPath)[recordID]; ok {
+			mainRow[stateField] = transitionTo
+			cv, _ := toInt64(mainRow["version"])
+			mainRow["version"] = cv + 1
+		}
+	}
+
 	for idx, m := range rawMuts {
 		ent := fmt.Sprint(m["entity"])
 		op := fmt.Sprint(m["operation"])
@@ -897,15 +906,6 @@ func (rt *Runtime) ExecuteAction(
 			}
 			row[tr.stateField] = tr.to
 			row["version"] = curVer + 1
-		}
-	}
-
-	// Apply primary record state transition if declared.
-	if entityPath != "app" && transitionTo != "" && stateField != "" {
-		if mainRow, ok := rt.table(entityPath)[recordID]; ok {
-			mainRow[stateField] = transitionTo
-			cv, _ := toInt64(mainRow["version"])
-			mainRow["version"] = cv + 1
 		}
 	}
 

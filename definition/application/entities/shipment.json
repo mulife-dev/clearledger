@@ -505,7 +505,7 @@
             "namespace": "*",
             "owner": "clearLedger.shipment.shipmentNo",
             "name": "包裹单号生成",
-            "pattern": "SHP-{YYYYMMDD}-{fixed(4):1000}",
+            "pattern": "SHP-{YYYYMMDDHHmmSS}-{fixed(4):1000}",
             "initValue": ""
           },
           "output": {

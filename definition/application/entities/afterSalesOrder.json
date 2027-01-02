@@ -528,7 +528,7 @@
             "namespace": "*",
             "owner": "clearLedger.afterSalesOrder.asNo",
             "name": "售后单号生成",
-            "pattern": "AS-{YYYYMMDD}-{fixed(4):1000}",
+            "pattern": "AS-{YYYYMMDDHHmmSS}-{fixed(4):1000}",
             "initValue": ""
           },
           "output": {

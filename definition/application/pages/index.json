@@ -2,7 +2,7 @@
   "schemaVersion": "magic.application-ui/v1",
   "applicationKey": "clearledger",
   "applicationUuid": "e10e8d692c20550a834df580a78f641f",
-  "modelRevision": 1,
+  "modelRevision": 2,
   "defaultPage": "overview",
   "timezone": "Asia/Shanghai",
   "navigationMode": "top",

@@ -431,7 +431,7 @@
             "namespace": "*",
             "owner": "clearLedger.skuItem.skuCode",
             "name": "SKU编码生成",
-            "pattern": "SKU-{YYYYMMDD}-{fixed(4):1000}",
+            "pattern": "SKU-{YYYYMMDDHHmmSS}-{fixed(4):1000}",
             "initValue": ""
           },
           "output": {

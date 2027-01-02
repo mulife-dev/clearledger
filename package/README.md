@@ -1,9 +1,10 @@
 # ClearLedger 候选模型包（官方 magicRunner 打包）
 
-- 包文件：`package.zip`（sha256:4998de57799276fa5e1b98d31e12b2f5eefa35471aeac4d72f811ebe73ec6859）
-- `modelDigest`：`sha256:46dce24aaa2ba31c7c4983eca2bc9f9cf937a04216997acb7938d5af1916786e`
-- `artifactDigest`：`sha256:e551c4dbb97f6f27d9edf67aba72974d276cbaed3013ca8240ab3a226ab52246`
-- `pageDigest`：`sha256:89fe843a7d42007bd146f2adcf730f8f80bb8d05fd1582fe4b04a9fd2e09273f`
-- `functionBlocksDigest`：`sha256:d60fa34264d59bc6da593bfa97e5b6a4171c5e24d725aa10209e94ff2d748312`
-- `packageDigest`：`sha256:4a6c5b87ebc923c68df06fa36329bb6fad38554893eba14f62e5170c358dffee`
-- 状态：已通过官方 `magicRunner` `modelpackage.Build` / `Parse` / `ParseUnpacked`、`applicationpagecapability.Inspect`（Ready: true, 0 issues）、`ValidatePageActionRuntimeMaterial`、`panel/biz` `validateModelPackageRuntimeCapabilities` 与 `orm.PreflightSchemaChange` 校验；尚未完成 Live 部署验收。
+- 包文件：`package.zip`（sha256:73cdfacb26e92650eee290092a0d51a1fbcf0ccfd022d5d57980f7dbed120579）
+- `modelDigest`：`sha256:d1838157891c1c0ce9dcb6ae952617fdb0d3a72676b2d97fc58d1c61530f0006`
+- `artifactDigest`：`sha256:69a317ddad06317bd150cf77d939a9ebbe04dd5a00272a528d92430f09adbea3`
+- `pageDigest`：`sha256:d1556cf51b10f5b23a928c9984228bc62449dc558ec6f1f21ad149bff82733c1`
+- `functionBlocksDigest`：`sha256:55861509fa858205413dcfc6afc77bc1327166a246428f77de93370715d733f0`
+- `packageDigest`：`sha256:b5f7f7331298f851a9a3c3cd128b6331301160ec8f668d4e6a0596086df52b2a`
+- `modelRevision`：`2`（已完成 `panel.local.vpc` 官方 Studio 发布导出与 `upgrade-preview` 兼容预检）
+- 状态：已通过官方平台 `magicRunner` 模型包导出校验、`SHA256SUMS`、离线 `validate_package.py` 与 `harness` 测试（已修复状态迁移自更新 `expectedVersion` 与 9 处 `{YYYYMMDDHHmmSS}` 单号模板）。

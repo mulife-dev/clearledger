@@ -637,7 +637,7 @@
             "namespace": "*",
             "owner": "clearLedger.salesOrder.soNo",
             "name": "销售单号生成",
-            "pattern": "SO-{YYYYMMDD}-{fixed(4):1000}",
+            "pattern": "SO-{YYYYMMDDHHmmSS}-{fixed(4):1000}",
             "initValue": ""
           },
           "output": {

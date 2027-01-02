@@ -3,7 +3,7 @@
   "key": "clearledger",
   "uuid": "e10e8d692c20550a834df580a78f641f",
   "version": "0.1.0-dev.1",
-  "modelRevision": 1,
+  "modelRevision": 2,
   "revisionOrigin": "local-definition-not-published",
   "purpose": "apparel-retail-wholesale-erp-core-phase1",
   "businessReady": false,

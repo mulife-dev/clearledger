@@ -304,11 +304,16 @@ func Handle(ctx context.Context, input map[string]any, output map[string]any) er
 			})
 		}
 
+		// Primary record state transition (draft -> confirmed) runs BEFORE block mutations on live platform, bumping version N -> N+1.
+		voucherExpVer := toStringVal(record["version"])
+		if curVer, vErr := toInt64Val(record["version"]); vErr == nil && curVer > 0 {
+			voucherExpVer = fmt.Sprintf("%d", curVer+1)
+		}
 		mutations = append(mutations, map[string]any{
 			"entity":          "/clearLedger/paymentVoucher",
 			"operation":       "update",
 			"id":              voucherID,
-			"expectedVersion": toStringVal(record["version"]),
+			"expectedVersion": voucherExpVer,
 			"fields": map[string]any{
 				"unallocatedCents": amountCents - totalSettled,
 			},

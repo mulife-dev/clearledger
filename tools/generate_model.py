@@ -35,7 +35,7 @@ PKG_PREFIX = "clearLedger"
 PKG_PATH = "/clearLedger"
 APP_UUID = uuid.uuid5(uuid.NAMESPACE_URL, f"urn:magic:application:{APP_KEY}").hex
 BUSINESS_VERSION = "0.1.0-dev.1"
-MODEL_REVISION = 1
+MODEL_REVISION = 2
 BUILTIN_CONTRACT_DIGEST = "sha256:b53d05b2fb0a50b6199273f81a3e736b74b244ddd670d4d2d26abb39a0060367"
 
 # Exact built-in block IDs verified from magicPlatform reference model apps.
@@ -582,7 +582,7 @@ def build_entities() -> list[dict[str, Any]]:
             version_field(),
         ],
         unique=[{"name": "uq_cl_spu_code", "fields": ["styleCode"]}],
-        blocks=[code_gen_block("spuStyle", "styleCode", "款号生成", "SPU-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        blocks=[code_gen_block("spuStyle", "styleCode", "款号生成", "SPU-{YYYYMMDDHHmmSS}-{fixed(4):1000}"), op_log_block()],
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
             "immutable": ["styleCode"], "nonBlank": ["name"], "audit": audit_rule(),
@@ -625,7 +625,7 @@ def build_entities() -> list[dict[str, Any]]:
             {"name": "uq_cl_sku_barcode", "fields": ["barcode"]},
             {"name": "uq_cl_sku_variant", "fields": ["spuId", "colorName", "sizeSystem", "sizeRaw"]},
         ],
-        blocks=[code_gen_block("skuItem", "skuCode", "SKU编码生成", "SKU-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        blocks=[code_gen_block("skuItem", "skuCode", "SKU编码生成", "SKU-{YYYYMMDDHHmmSS}-{fixed(4):1000}"), op_log_block()],
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
             "immutable": ["skuCode"], "audit": audit_rule(),
@@ -946,7 +946,7 @@ def build_entities() -> list[dict[str, Any]]:
             version_field(),
         ],
         unique=[{"name": "uq_cl_ob_no", "fields": ["batchNo"]}],
-        blocks=[code_gen_block("openingStockBatch", "batchNo", "期初单号生成", "OB-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        blocks=[code_gen_block("openingStockBatch", "batchNo", "期初单号生成", "OB-{YYYYMMDDHHmmSS}-{fixed(4):1000}"), op_log_block()],
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
@@ -1033,7 +1033,7 @@ def build_entities() -> list[dict[str, Any]]:
         ],
         unique=[{"name": "uq_cl_po_no", "fields": ["poNo"]}],
         blocks=[
-            code_gen_block("purchaseOrder", "poNo", "采购单号生成", "PO-{YYYYMMDD}-{fixed(4):1000}"),
+            code_gen_block("purchaseOrder", "poNo", "采购单号生成", "PO-{YYYYMMDDHHmmSS}-{fixed(4):1000}"),
             op_log_block(),
             totalizator_block("purchaseOrder", "采购单计数", "单"),
         ],
@@ -1151,7 +1151,7 @@ def build_entities() -> list[dict[str, Any]]:
         ],
         unique=[{"name": "uq_cl_rb_no", "fields": ["batchNo"]}],
         blocks=[
-            code_gen_block("receiptBatch", "batchNo", "收货批号生成", "RB-{YYYYMMDD}-{fixed(4):1000}"),
+            code_gen_block("receiptBatch", "batchNo", "收货批号生成", "RB-{YYYYMMDDHHmmSS}-{fixed(4):1000}"),
             todo_block(
                 "收货待分款待办", "status", ["open", "partial"], ["closed"],
                 "待分款收货批：{batchNo}", "批次 {batchNo}（实到 {actualArrivedQty} 件）尚未完成全部分款结批。",
@@ -1303,7 +1303,7 @@ def build_entities() -> list[dict[str, Any]]:
         ],
         unique=[{"name": "uq_cl_so_no", "fields": ["soNo"]}],
         blocks=[
-            code_gen_block("salesOrder", "soNo", "销售单号生成", "SO-{YYYYMMDD}-{fixed(4):1000}"),
+            code_gen_block("salesOrder", "soNo", "销售单号生成", "SO-{YYYYMMDDHHmmSS}-{fixed(4):1000}"),
             op_log_block(),
             totalizator_block("salesOrder", "销售单计数", "单"),
         ],
@@ -1454,7 +1454,7 @@ def build_entities() -> list[dict[str, Any]]:
             version_field(),
         ],
         unique=[{"name": "uq_cl_shp_no", "fields": ["shipmentNo"]}],
-        blocks=[code_gen_block("shipment", "shipmentNo", "包裹单号生成", "SHP-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        blocks=[code_gen_block("shipment", "shipmentNo", "包裹单号生成", "SHP-{YYYYMMDDHHmmSS}-{fixed(4):1000}"), op_log_block()],
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",
@@ -1539,7 +1539,7 @@ def build_entities() -> list[dict[str, Any]]:
         ],
         unique=[{"name": "uq_cl_as_no", "fields": ["asNo"]}],
         blocks=[
-            code_gen_block("afterSalesOrder", "asNo", "售后单号生成", "AS-{YYYYMMDD}-{fixed(4):1000}"),
+            code_gen_block("afterSalesOrder", "asNo", "售后单号生成", "AS-{YYYYMMDDHHmmSS}-{fixed(4):1000}"),
             todo_block(
                 "售后待验货待办", "goodsStatus", ["requested", "awaiting_return"], ["inspected", "not_required", "closed"],
                 "待验货售后单：{asNo}", "售后单 {asNo}（类型 {afterSalesType}）等待验货处置。",
@@ -1655,7 +1655,7 @@ def build_entities() -> list[dict[str, Any]]:
             version_field(),
         ],
         unique=[{"name": "uq_cl_pay_no", "fields": ["voucherNo"]}],
-        blocks=[code_gen_block("paymentVoucher", "voucherNo", "凭证号生成", "PAY-{YYYYMMDD}-{fixed(4):1000}"), op_log_block()],
+        blocks=[code_gen_block("paymentVoucher", "voucherNo", "凭证号生成", "PAY-{YYYYMMDDHHmmSS}-{fixed(4):1000}"), op_log_block()],
         caps=make_caps(query=True, get=True, create=True, update=False, delete=False),
         write_rules={
             "apiVersion": "magic.entity-write-rules/v1", "appendOnly": False, "versionField": "version",

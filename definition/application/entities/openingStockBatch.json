@@ -345,7 +345,7 @@
             "namespace": "*",
             "owner": "clearLedger.openingStockBatch.batchNo",
             "name": "期初单号生成",
-            "pattern": "OB-{YYYYMMDD}-{fixed(4):1000}",
+            "pattern": "OB-{YYYYMMDDHHmmSS}-{fixed(4):1000}",
             "initValue": ""
           },
           "output": {

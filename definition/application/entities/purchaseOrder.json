@@ -526,7 +526,7 @@
             "namespace": "*",
             "owner": "clearLedger.purchaseOrder.poNo",
             "name": "采购单号生成",
-            "pattern": "PO-{YYYYMMDD}-{fixed(4):1000}",
+            "pattern": "PO-{YYYYMMDDHHmmSS}-{fixed(4):1000}",
             "initValue": ""
           },
           "output": {

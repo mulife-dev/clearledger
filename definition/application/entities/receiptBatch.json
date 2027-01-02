@@ -413,7 +413,7 @@
             "namespace": "*",
             "owner": "clearLedger.receiptBatch.batchNo",
             "name": "收货批号生成",
-            "pattern": "RB-{YYYYMMDD}-{fixed(4):1000}",
+            "pattern": "RB-{YYYYMMDDHHmmSS}-{fixed(4):1000}",
             "initValue": ""
           },
           "output": {
